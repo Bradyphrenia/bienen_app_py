@@ -1,0 +1,105 @@
+# Bienen-App – erste Version
+
+Lokale PySide6-Desktop-Anwendung nach `bienen_app_entwurf.md`. Beim Start
+werden die Daten aus der lokalen PostgreSQL-Datenbank `biene` geladen
+(Zugangsdaten wie bei psql aus `~/.pgpass`). **Speichern in den Masken
+schreibt in die Datenbank** (vom Nutzer freigegeben am 4. Dezember 2026).
+Löschen gibt es in der App nicht – nur über Navicat. Ist die Datenbank nicht
+erreichbar, erscheinen erfundene Beispieldaten; die Statuszeile unten zeigt
+immer, womit gearbeitet wird.
+
+- Nur lesen (Speichern ändert nur die Arbeitskopie): `.venv/bin/python main.py --nur-lesen`
+- Nur Beispieldaten: `.venv/bin/python main.py --beispieldaten`
+- Testkopie statt `biene`:
+  `BIENEN_DB="host=localhost port=5432 dbname=biene_app_test" .venv/bin/python main.py`
+- Testkopie neu anlegen (liest `biene` nur):
+  `createdb biene_app_test` und
+  `pg_dump --no-owner --no-privileges biene | psql -q biene_app_test`
+- Sicherung vor der Freigabe: `sicherungen/biene_vor_schreibzugriff_2026-12-04.dump`
+  (zurückspielen z. B. mit `pg_restore --clean -d biene <datei>` – nur bewusst!)
+
+Die Anwendung startet mit der Modulauswahl. **Völker & Durchsichten** öffnet
+die vorhandene Übersicht; **Modulauswahl** führt zurück. **Zucht** ist zunächst
+ein deaktivierter Platzhalter für später.
+
+Über das Menü **Module** lassen sich die Module jederzeit aufrufen; sie
+öffnen sich als Reiter nebeneinander und bleiben parallel offen:
+Modulauswahl (Strg/⌘+0), Völker & Durchsichten (Strg/⌘+1), Modul schließen
+(Strg/⌘+W), Beenden. Auf macOS steht das Menü oben in der Bildschirm-Menüleiste.
+
+## Start
+
+Benötigt Python 3.10 oder neuer (PySide6 gibt es noch nicht für jede ganz
+neue Python-Version; geprüft mit Python 3.11).
+
+```sh
+python3.11 -m venv .venv            # einmalig, nur im Projektordner
+.venv/bin/pip install -r requirements.txt
+.venv/bin/python main.py
+```
+
+Tests: `.venv/bin/python -m unittest discover -s tests -v`
+
+Bildschirmfoto ohne Bedienung: `.venv/bin/python main.py --screenshot bild.png`
+
+## Was liegt wo?
+
+| Datei | Inhalt – hier ändern, wenn … |
+|---|---|
+| `main.py` | Start, Protokoll (`bienen_app.log`), Bildschirmfoto-Option |
+| `bienen_app/modelle.py` | Feldlisten der Tabellen (`GEMEINSAME_FELDER`, `ZUSATZFELDER`, `VOLK_FELDER`) |
+| `bienen_app/regeln.py` | Fachliche Regeln: aktive Völker, Zuordnung zur Belegung, letzte Bewertung |
+| `bienen_app/biene_lesen.py` | Nur-Lese-Zugriff auf `biene` (SQL-Abfragen, Verbindung) |
+| `bienen_app/datenbank_schreiben.py` | Speichern in die Datenbank: Transaktionen, UPDATE ONLY, freie id |
+| `bienen_app/datenzugriff.py` | Arbeitskopie und Beispieldaten, Auswahllisten; Basis der PostgreSQL-Datenquelle |
+| `bienen_app/beispieldaten.py` | Erfundene Beispieldaten inkl. Sonderfälle |
+| `bienen_app/oberflaeche/hauptfenster.py` | Modulauswahl, Menü „Module“, Reiter für parallel geöffnete Module (neues Modul hier eintragen) |
+| `bienen_app/oberflaeche/voelkeruebersicht.py` | Völkerübersicht und Schaltflächen |
+| `bienen_app/oberflaeche/eintrag_maske.py` | Maske Durchsicht/Behandlung/Fütterung (Felder, Beschriftungen) |
+| `bienen_app/oberflaeche/volk_maske.py` | Maske Volk anlegen/bearbeiten |
+| `bienen_app/oberflaeche/eintraege_liste.py` | Eintragsliste eines Volkes |
+| `bienen_app/oberflaeche/eingabefelder.py` | Felder für Ja/Nein/nicht geprüft, Bewertung 1–5, Auswahl, Zahlen, Datum |
+| `tests/test_regeln.py` | Fachregeln und Speichern in der Arbeitskopie (ohne Datenbank) |
+| `tests/test_oberflaeche.py` | Masken, Übersicht, Menü „Module“ und Reiter (ohne Datenbank) |
+| `tests/schreibtest_schutz.py` | Prüft, dass Schreibtests nur `biene_app_test` verwenden |
+| `tests/test_schreibtest_schutz.py` | Tests dieser Schutzprüfung (ohne Datenbank) |
+| `tests/test_biene_lesen.py` | Lesen aus `biene` (nur lesend; übersprungen, wenn nicht erreichbar) |
+| `tests/test_datenbank_schreiben.py` | Speichern in der Testkopie `biene_app_test` (räumt auf) |
+| `sicherungen/` | Sicherung von `biene` vor der Schreibfreigabe (nur im Projektordner, nicht im Code) |
+| `bienen_app_entwurf.md` · `FORTSCHRITT.md` · `ENTWICKLUNGSVERLAUF.md` | Anforderungen · aktueller Stand und Prüfbelege · archivierter Verlauf |
+
+Ein neues Feld: in `modelle.py` in die Feldliste eintragen und in
+`eintrag_maske.py` (bzw. `volk_maske.py`) ein Eingabefeld mit Beschriftung
+ergänzen. Neue Auswahlwerte werden über Navicat gepflegt; danach die App neu starten.
+
+Umsetzungsstand und offene Punkte: siehe `FORTSCHRITT.md`.
+
+## Navicat und Testdatenbank
+
+### Arbeiten mit Navicat (vereinbarter Ablauf)
+
+- Vor manuellen Änderungen in Navicat die Bienen-App vollständig beenden.
+- Änderungen an Daten oder Auswahlwerten in Navicat durchführen und abschließen.
+- Danach die Bienen-App neu starten. Daten und Auswahllisten werden beim Start neu geladen.
+- App und Navicat werden nicht gleichzeitig zum Bearbeiten verwendet. Eine zusätzliche Konfliktprüfung oder eine Funktion „Daten neu laden“ ist für diesen vereinbarten Ablauf vorerst nicht erforderlich.
+
+### Schutz der automatischen Schreibtests
+
+- Schreibtests sind ausschließlich für die ausdrücklich angegebene Datenbank `biene_app_test` zugelassen. `biene`, die historische `biene_test`, andere Namen und Verbindungen ohne expliziten Datenbanknamen werden vor dem ersten Verbindungsversuch abgelehnt.
+- Die Prüfung verwendet den PostgreSQL-Verbindungsparser von psycopg. Sie berücksichtigt Anführungszeichen, PostgreSQL-URLs und mehrfach angegebene Parameter; anschließend werden die Angaben normalisiert.
+- Die Prüfung ist eine explizite Fehlerprüfung statt eines `assert` und bleibt daher auch bei Python-Optimierung (`-O`) wirksam.
+- `BIENEN_TEST_DB` darf Host, Port und Zugang der Testkopie konfigurieren, aber keinen anderen Datenbanknamen. Die Schutzprüfung betrifft nur automatische Schreibtests; das freigegebene Speichern der Anwendung in `biene` bleibt unverändert.
+
+Die Schutzprüfung lässt sich ohne Datenbankzugriff testen:
+
+```sh
+.venv/bin/python -m unittest discover -s tests -p test_schreibtest_schutz.py -v
+```
+
+## Dokumentation und Prüfstand
+
+- `bienen_app_entwurf.md`: geltende Anforderungen und Entscheidungen.
+- `FORTSCHRITT.md`: aktueller Stand, offene Punkte und Prüfbelege.
+- `ENTWICKLUNGSVERLAUF.md`: archivierte frühere Berichte, keine aktuellen Arbeitsanweisungen.
+
+46 Testmethoden sind vorhanden; bei der letzten Prüfung am 4. Dezember 2026 wurden alle 46 erfolgreich ausgeführt, einschließlich der 9 Datenbanktests (Einzelheiten in `FORTSCHRITT.md`). Die allgemeine Testanweisung oben umfasst auch Datenbanktests, soweit die jeweiligen Datenbanken erreichbar sind.

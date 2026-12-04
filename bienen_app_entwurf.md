@@ -1,0 +1,364 @@
+# Bienen-App – Entwicklungsgrundlage
+
+Stand: 4. Dezember 2026. Konsolidierte Anforderungen für die inzwischen implementierte erste Desktop-Version. Die ursprüngliche Datenbankaufnahme war ausschließlich lesend; inzwischen ist Speichern aus den Masken gemäß der in Abschnitt 12 dokumentierten Freigabe implementiert. Aktueller Umsetzungs- und Prüfstand: `FORTSCHRITT.md`; frühere Berichte: `ENTWICKLUNGSVERLAUF.md`.
+
+## 1. Ziel und Rahmen
+
+- Persönliche Anwendung für die eigene Imkerei, keine Verwaltung fremder Bestände.
+- Erste Version: Völker/Beuten verwalten sowie Durchsichten, Behandlungen und Fütterungen erfassen und korrigieren.
+- Desktop-Anwendung für Maus und Tastatur, vorgesehen mit PySide6. Keine mobile Oberfläche erforderlich.
+- Üblicherweise etwa acht aktive Völker an zwei Ständen.
+- Keine eigene Benutzerverwaltung.
+- Optionale Diktateingabe als spätere Erweiterung, nicht Bestandteil der ersten Version.
+- Eine spätere Weitergabe der Anwendung soll möglich bleiben.
+- Bestehende Datenbank weiterverwenden. Speichern aus den Masken ist gemäß Abschnitt 12 vorgesehen. Schemaänderungen, Migrationen und Löschen bleiben ausgeschlossen.
+
+## 2. Bestehende Datenbank
+
+Erfolgreich geprüft: PostgreSQL-Datenbank `biene` auf `localhost:5432`. Die ebenfalls vorhandene Datenbank `biene_test` ist laut Nutzer historisch; ihre Aktualität ist unbekannt und sie wurde nicht untersucht. Sie darf nicht als aktuelle oder geeignete Testgrundlage vorausgesetzt werden. Für lokale Tests stehen Beispieldaten zur Verfügung. Die separate Testkopie `biene_app_test` (per `pg_dump` aus `biene` angelegt) wurde am 4. Dezember 2026 geprüft: erreichbar, 9 Völker, 398 Einträge; alle Schreibtests laufen ausschließlich dort und räumen ihre Datensätze wieder auf. Schreibende Tests dürfen nicht gegen die produktive Datenbank `biene` laufen. Zugangsdaten sind lokal hinterlegt; Passwörter gehören nicht in dieses Dokument oder in den Anwendungscode. Die Verbindung wird über `BIENEN_DB` konfiguriert; die Datenbankrolle für eine spätere Weitergabe ist noch festzulegen.
+
+Alle 31 ermittelten Benutzertabellen liegen im Schema `public`. Es wurden keine Tabellenpartitionen gefunden.
+
+### Vollständige Tabellenliste
+
+| Tabelle | Einordnung für das Frontend (Stand 4. Dezember 2026) | Erbt von |
+|---|---|---|
+| abfuellung | Späterer Umfang offen | — |
+| adresse | Späterer Umfang offen | — |
+| arbeiten | Späterer Umfang offen | — |
+| behaelter | Späterer Umfang offen | — |
+| behandlung | Erste Version – Maske **Behandlung**; lesen und speichern | durchsicht |
+| bilder | Späterer Umfang offen | — |
+| durchsicht | Erste Version – Maske **Durchsicht**; reguläre Durchsichten über `ONLY`; lesen und speichern | — |
+| ereignisse | Späterer Umfang offen | — |
+| ernte | Späterer Umfang offen | — |
+| fuetterung | Erste Version – Maske **Fütterung**; lesen und speichern | durchsicht |
+| gewichte | Späterer Umfang offen | — |
+| harvests | Inaktiv, ausgeschlossen | — |
+| hives | Inaktiv, ausgeschlossen | — |
+| honigsorte | Späterer Umfang offen | — |
+| inspections | Inaktiv, ausgeschlossen | — |
+| koenigin | Auswahlquelle „Zugeordnete Königin“ (Spalte `koenigin`); nur lesen, Neuanlage über Navicat | — |
+| kontakt | Späterer Umfang offen | — |
+| landesverband | Späterer Umfang offen | kontakt, adresse |
+| mengeneinheit | Auswahlquelle „Mengeneinheit“ (Spalte `mengeneinheit`); nur lesen | — |
+| paarung | Späterer Umfang offen | — |
+| queens | Inaktiv, ausgeschlossen | — |
+| schleuderung | Späterer Umfang offen | — |
+| sensor_temp | Inaktiv, ausgeschlossen | — |
+| stand | Auswahlquelle „Stand“ (Spalte `kuerzel`, passt zu `volk.stand`); nur lesen | adresse |
+| stock | Historische Messstudie, ausgeschlossen | — |
+| veterinaer | Späterer Umfang offen | adresse, kontakt |
+| volk | Völkerübersicht und Volkmaske; lesen und speichern (anlegen, bearbeiten, auflösen; kein Löschen) | — |
+| wetter | Späterer Umfang offen | — |
+| yards | Inaktiv, ausgeschlossen | — |
+| zuchtserie | Späterer Umfang offen | — |
+| zuechter | Späterer Umfang offen | kontakt, adresse |
+
+Sieben Tabellen sind ausdrücklich ausgeschlossen, bleiben aber unverändert erhalten. Die App schreibt nur in `volk`, `durchsicht`, `behandlung` und `fuetterung`; alle anderen Tabellen werden höchstens gelesen. Die übrigen 24 Tabellen sind nicht automatisch alle Bestandteil der ersten Version. Die neun Vererbungsbeziehungen bei sechs Kindtabellen wurden vom Nutzer bestätigt.
+
+## 3. Völker und Standplätze
+
+- Ein Volk ist aktiv, wenn `volk.aufgeloest IS NULL` ist.
+- Das Frontend zeigt und verwaltet aktive Völker. Ältere/inaktive Völker werden über Navicat verwaltet.
+- Neue Völker können im Frontend angelegt werden; bestehende aktive Völker können bearbeitet werden.
+- Der Volksname bezeichnet im Arbeitsablauf einen festen physischen Platz. Er ist nicht mit dem Bienenstand-Feld `stand` gleichzusetzen.
+- Beispiele: `Volk 03`, `Apidea 01`, `Schaubeute`.
+- Reguläre Volksnamen reichen bis `Volk 11`; bei Begattungseinheiten sind größere Nummern denkbar. Daraus keine unbestätigte allgemeine Nummernbegrenzung ableiten.
+- Keine automatische Namensbildung. Vorhandene Namen dienen als Auswahl; weitere Namen werden über Navicat vorgegeben.
+- Nach Anlage ist der Volksname im Frontend nicht umbenennbar.
+- Ein Name kann nach Auflösung des vorherigen Volkes wiederverwendet werden. Gleichnamige Belegungen überschneiden sich nicht. Ein Ableger erhält einen anderen Platz und Namen.
+- Ein Wechsel am selben Tag kommt im üblichen Ablauf nicht vor. Die Zuordnung wird daher über Volksname sowie Erstellungs-/Auflösungszeitraum geplant.
+- Keine zusätzliche Prüfung auf Doppelbelegung im Frontend gewünscht.
+- Einträge und Bewertungen früherer Belegungen dürfen nicht in das aktuelle Volk einfließen.
+
+Die genaue Grenzbehandlung der Datumsintervalle sowie der Umgang mit fehlenden Datumsangaben sind vor der Umsetzung zu bestimmen. Das Schema erzwingt keine lückenlosen oder überschneidungsfreien Zeiträume.
+
+## 4. Modulauswahl und Völkerübersicht
+
+- Die Anwendung startet mit einer übergeordneten Modulauswahl.
+- **Völker & Durchsichten** öffnet die bestehende Völkerübersicht im selben Fenster (seit dem Menü „Module“ als eigener Reiter).
+- **Zucht – später verfügbar** wird als deaktivierter Platzhalter angezeigt. Eine Zuchtverwaltung ist noch nicht Bestandteil der Umsetzung.
+- Weitere Module können später ergänzt werden; keine weiteren Module ohne Abstimmung implementieren.
+- Aus der Völkerübersicht führt **Modulauswahl** zurück zur Startseite. Auswahl und bereits gespeicherte Daten der laufenden Sitzung bleiben erhalten.
+- Speichern einer Durchsicht, Behandlung oder Fütterung führt weiterhin zurück zur Völkerübersicht, nicht zur Modulauswahl.
+- **Menü „Module“ (vom Nutzer gewünscht, 4. Dezember 2026):** Über eine Menüleiste lassen sich die Module jederzeit aufrufen, ohne Umweg über die Modulauswahl. Geöffnete Module erscheinen als Reiter nebeneinander und bleiben parallel geöffnet; die Modulauswahl ist ebenfalls ein Reiter und bleibt immer offen. Einträge: Modulauswahl (Strg/⌘+0), Völker & Durchsichten (Strg/⌘+1), Zucht – später verfügbar (deaktiviert), Modul schließen (Strg/⌘+W), Beenden. Ein geschlossenes Modul behält beim erneuten Öffnen Auswahl und Daten der laufenden Sitzung. Auf macOS erscheint das Menü in der Menüleiste oben am Bildschirm.
+
+
+- Gemeinsame Übersicht aller aktiven Völker beider Stände, mit Standortangabe.
+- Keine getrennten Startseiten je Stand erforderlich.
+- Kompakte Anzeige des Volksnamens und der zuletzt vorhandenen Bewertungen.
+- Für Sanftmut und Volksstärke jeweils den neuesten nicht leeren Wert im Zeitraum des aktuellen Volkes ermitteln.
+- Beide Werte dürfen aus unterschiedlichen Einträgen stammen. Jeder Wert erhält sein eigenes Quelldatum.
+- Als Bewertungsquelle zählen reguläre Durchsichten sowie Behandlungen und Fütterungen, wenn dort die entsprechenden geerbten Bewertungsfelder ausgefüllt wurden.
+- Fehlende Werte nicht als Nullbewertung darstellen.
+- Ein Datum ohne zugehörige Bewertung und die zusätzliche Anzeige einer letzten regulären Durchsicht sind im endgültigen Layout noch zu präzisieren. Fest vereinbart ist, dass Datum und angezeigter Bewertungswert zusammengehören; nicht alle Bewertungen dürfen unter einem gemeinsamen, möglicherweise falschen Datum erscheinen.
+
+Die spätere Festlegung auf wertbezogene Quelldaten ersetzt die anfängliche Idee, ausschließlich das Datum der letzten regulären Durchsicht für die Bewertungsanzeige zu verwenden.
+
+## 5. Arbeitsablauf und Masken
+
+1. Volk in der Übersicht auswählen.
+2. Direkte Schaltflächen: **Durchsicht**, **Behandlung**, **Fütterung**.
+3. Passende Maske öffnen und Angaben erfassen.
+4. Speichern und zurück zur Völkerübersicht; die angezeigten Werte aktualisieren.
+
+Die Erfassung erfolgt Volk für Volk. Kein automatischer Wechsel zum nächsten Volk und keine gemeinsame Erfassung für mehrere Völker vorgesehen.
+
+### Gemeinsames Verhalten
+
+- Heutiges Datum vorbelegen; es bleibt für Nachträge änderbar.
+- Das ausgewählte Volk in die Eingabemaske übernehmen.
+- Fachliche Angaben nicht pauschal zu Pflichtfeldern machen. Zusätzliche fachliche Pflichtregeln sind bislang nicht vereinbart.
+- Bewertung bleibt freiwillig.
+- **Letzte Bewertung übernehmen** befüllt ausschließlich Sanftmut und Volksstärke, jeweils aus dem neuesten vorhandenen Wert für das aktuelle Volk.
+- Übernommene Werte bleiben vor dem Speichern änderbar.
+- Keine automatische Übernahme beim Öffnen einer neuen Maske.
+- Alle übrigen Beobachtungen bleiben bei neuen Einträgen zunächst leer.
+- Ja/Nein-Felder unterscheiden **Ja**, **Nein** und **nicht geprüft/nicht angegeben**. Ein leerer Datenbankwert darf nicht versehentlich als `false` gespeichert werden.
+- Das Feld `durchsicht.koenigin` bedeutet **Königin gesehen**, nicht Königin zugeordnet. Stifte werden separat erfasst.
+- Sanftmut und Volksstärke: jeweils Skala **1 bis 5**; 5 bedeutet am sanftmütigsten beziehungsweise am stärksten. Leer bedeutet nicht bewertet.
+- Mengen bei Behandlung und Fütterung nur als ganze Zahlen; keine Nachkommastellen erforderlich.
+
+### Korrektur bestehender Einträge
+
+- Schaltfläche **Einträge** beim Volk öffnet dessen Eintragsliste.
+- Liste mit Datum und Art: Durchsicht, Behandlung oder Fütterung; neueste zuerst.
+- Ein Klick öffnet den Datensatz in derselben Maske wie bei der Neuanlage, mit vorhandenen Werten.
+- Bearbeitungsmodus durch **Eintrag bearbeiten** und **Änderungen speichern** kennzeichnen.
+- Keine Löschfunktion im Frontend. Löschen ausschließlich über Navicat.
+
+## 6. Auswahlfelder und Stammdaten
+
+| Angabe | Quelle in `biene` | Verhalten in der App (Stand 4. Dezember 2026) |
+|---|---|---|
+| Volksname | `volk.volk` (alle vorhandenen Namen, auch aufgelöster Völker) | Auswahl ohne freie Eingabe; nach Anlage gesperrt; neue Namen über Navicat |
+| Zugeordnete Königin | `koenigin.koenigin` | Auswahl; neue Königinnen über Navicat |
+| Stand | `stand.kuerzel` | Auswahl; ein Wert außerhalb der Liste (z. B. „DrdB“ bei Volk 11) bleibt erhalten |
+| Beutentyp | vorhandene Werte aus `volk.typ` | Auswahl; neue Varianten über Navicat |
+| Rähmchenmaß | vorhandene Werte aus `volk.raehmchenmass` | Auswahl; neue Varianten über Navicat |
+| Mengeneinheit | `mengeneinheit.mengeneinheit` | Auswahl in Behandlung und Fütterung |
+| Behandlungsmittel | vorhandene Werte aus `behandlung.behandlung` | Auswahl; neue Werte über Navicat |
+| Anwendungsform | vorhandene Werte aus `behandlung.anwendungsform` | Auswahl; neue Werte über Navicat |
+| Futter | vorhandene Werte aus `fuetterung.futter` | Auswahl; neue Werte über Navicat |
+| Krankheit | — (keine feste Liste vereinbart) | Freitext, höchstens 30 Zeichen |
+
+Für diese abgestimmten Auswahllisten keine freie Eingabe neuer Werte im Frontend. Ziel sind einheitliche Schreibweisen und weniger Eingabefehler. Alle Auswahllisten werden beim Start der App geladen; nach Änderungen in Navicat die App neu starten. Eine leere Auswahl bedeutet „nicht angegeben“ (`NULL`). Ein gespeicherter Wert, der nicht in der Liste steht, wird angezeigt und beim Speichern unverändert erhalten. Eine feste Auswahlliste für Krankheit wurde noch nicht ausdrücklich vereinbart.
+
+## 7. Geprüfte Felder und Datenbankregeln
+
+In allen vier geprüften Tabellen ist ausschließlich `id` als `NOT NULL` definiert und Primärschlüssel. Die ID erhält automatisch einen Sequenzwert. Alle übrigen Felder sind nullable und haben keinen Vorgabewert in der Datenbank. Das heutige Datum wird somit durch das Frontend vorbelegt.
+
+### `volk`
+
+| Feld | PostgreSQL-Typ | Volkmaske (Beschriftung · Eingabe) |
+|---|---|---|
+| id | integer; automatisch aus `volk_seq` | nicht angezeigt; die App wählt die nächste freie id aus `volk_seq` |
+| volk | varchar(30) | Volksname · Auswahl, nach Anlage gesperrt |
+| nummer | integer | Nummer · ganze Zahl, optional |
+| koenigin | varchar(30) | Zugeordnete Königin · Auswahl, optional |
+| erstellt | date | Erstellt · Datum, Pflicht, bei Neuanlage heute |
+| aufgeloest | date | Aufgelöst · optionales Datum (Häkchen); danach nicht mehr in der Übersicht |
+| typ | varchar(30) | Beutentyp · Auswahl, optional |
+| raehmchenmass | varchar(30) | Rähmchenmaß · Auswahl, optional |
+| stand | varchar(4) | Stand · Auswahl, optional |
+
+### `durchsicht` und geerbte gemeinsame Felder
+
+| Feld | PostgreSQL-Typ / Bedeutung | Maske (Beschriftung · Eingabe) |
+|---|---|---|
+| id | integer; automatisch aus `durchsicht_seq` | nicht angezeigt; die App wählt eine in allen drei Tabellen freie id |
+| datum | date | Datum · Pflicht, bei Neuanlage heute, änderbar |
+| volk | varchar(30); Volksname | aus dem ausgewählten Volk übernommen, nicht änderbar |
+| koenigin | boolean; Königin gesehen | Königin gesehen · nicht geprüft / Ja / Nein |
+| stifte | boolean | Stifte · nicht geprüft / Ja / Nein |
+| offene | boolean; offene Brut | Offene Brut · nicht geprüft / Ja / Nein |
+| verdeckelte | boolean; verdeckelte Brut | Verdeckelte Brut · nicht geprüft / Ja / Nein |
+| weiselzelle | boolean | Weiselzelle · nicht geprüft / Ja / Nein |
+| spielnaepfe | boolean | Spielnäpfe · nicht geprüft / Ja / Nein |
+| sanftmut | smallint; optionale Bewertung 1–5 im Frontend | Sanftmut (1–5) · nicht bewertet / 1–5 |
+| volksstaerke | smallint; optionale Bewertung 1–5 im Frontend | Volksstärke (1–5) · nicht bewertet / 1–5 |
+| anz_brutwaben | smallint | Anzahl Brutwaben · ganze Zahl 0–32767, optional |
+| memo | varchar ohne Längenbegrenzung | Notiz · Freitext, optional |
+
+### Zusätzliche Felder von `behandlung`
+
+| Feld | PostgreSQL-Typ | Maske Behandlung (Beschriftung · Eingabe) |
+|---|---|---|
+| krankheit | varchar(30) | Krankheit · Freitext, höchstens 30 Zeichen |
+| behandlung | varchar(30) | Behandlungsmittel · Auswahl |
+| anwendungsform | varchar(30) | Anwendungsform · Auswahl |
+| menge | integer | Menge · ganze Zahl |
+| mengeneinheit | varchar(30) | Mengeneinheit · Auswahl |
+| konzentration | real | Konzentration · Kommazahl mit Dezimalkomma, ohne Einheit; unverändert bleibt der Wert ungerundet |
+| wartezeit | smallint | Wartezeit · ganze Zahl; eingeklappt unter „Weitere Arzneimittelangaben“ |
+| zulassungsnummer | integer | Zulassungsnummer · ganze Zahl; eingeklappt |
+| meldepflicht | boolean | Meldepflicht · nicht geprüft / Ja / Nein; eingeklappt |
+
+Wartezeit, Zulassungsnummer und Meldepflicht werden praktisch kaum genutzt. Sie bleiben optional im zunächst eingeklappten Bereich **Weitere Arzneimittelangaben**. Die Ganzzahlentscheidung für Mengen legt noch keine Rundungsregel für das separate Feld Konzentration fest.
+
+### Zusätzliche Felder von `fuetterung`
+
+| Feld | PostgreSQL-Typ | Maske Fütterung (Beschriftung · Eingabe) |
+|---|---|---|
+| futter | varchar(30) | Futter · Auswahl |
+| menge | smallint | Menge · ganze Zahl 0–32767 |
+| mengeneinheit | varchar(30) | Mengeneinheit · Auswahl |
+| winterfutter | boolean | Winterfutter · nicht geprüft / Ja / Nein |
+
+### Weitere geprüfte Regeln
+
+- `behandlung` und `fuetterung` erben die gemeinsamen Felder von `durchsicht`.
+- Beide Kindtabellen haben eigene Primärschlüssel auf `id` und verwenden wie `durchsicht` die Sequenz `durchsicht_seq`.
+- Nur bei `behandlung` wurden CHECK-Regeln `sanftmut <= 5` und `volksstaerke <= 5` gefunden. Eine Untergrenze ist dort nicht definiert. Die abgestimmte Frontend-Skala 1–5 gilt für alle drei Masken.
+- In den vier geprüften Tabellen wurden keine Fremdschlüssel und keine benutzerdefinierten Trigger gefunden.
+- Vorhandene nullable Felder nicht durch unbesprochene Schemaänderungen zu Pflichtfeldern machen.
+
+## 8. Hinweise für die Implementierung
+
+- PostgreSQL-Vererbung bewusst behandeln: Eine Abfrage auf `durchsicht` schließt standardmäßig Kindtabellen ein. Nur reguläre Durchsichten benötigen eine entsprechende Einschränkung, beispielsweise `ONLY`.
+- Eine Behandlung oder Fütterung wird als Datensatz ihrer jeweiligen Kindtabelle gespeichert; keinen zusätzlichen separaten Durchsichtdatensatz erzeugen.
+- Die Eintragsliste muss die tatsächliche Herkunftstabelle erkennen und beim Bearbeiten die passende Maske öffnen.
+- Beim Aktualisieren den konkreten Tabellentyp und Primärschlüssel berücksichtigen. Keine unbeabsichtigte Änderung gleichnamiger Datensätze in anderen Vererbungstabellen.
+- Bewertungsabfragen umfassen alle drei Eintragsarten, filtern aber auf den Namen und Zeitraum der aktuellen Belegung.
+- Sanftmut und Volksstärke unabhängig nach dem neuesten nicht leeren Wert suchen; nicht bloß den neuesten Datensatz auswählen.
+- Bestehende Werte beim Bearbeiten erhalten, insbesondere eingeklappte Angaben und nicht geänderte nullable Felder.
+- Alle SQL-Zugriffe parametrisieren. Datenbankzugang und Oberfläche trennen, damit eine spätere Diktateingabe dieselbe Speicherlogik nutzen kann.
+- Aktuelle Datenbankrolle, Fehlerbehandlung und Transaktionskonzept bei der Umsetzung festlegen; keine Zugangsdaten fest in den Quelltext schreiben.
+
+## 9. Offene Details und inzwischen getroffene Entscheidungen
+
+Erledigt: Auswahlspalten sind gelesen und angebunden; bei gleichem Bewertungsdatum entscheidet die höhere ID. Die Übersicht zeigt die letzte reguläre Durchsicht separat und fehlende Bewertungen als „nicht bewertet“. Fehlende Datumswerte werden nicht geraten. Neue Einträge und neue Völker erhalten heute als Vorgabe; bestehende leere Pflichtdaten verlangen bewusste Ergänzung. Beide Maskentypen fragen vor dem Verwerfen von Änderungen nach.
+
+Noch offen: Einheit/Bedeutung von Konzentration und Wartezeit, Bestätigung der einschließenden Belegungsgrenzen sowie abschließende Abstimmung von Layout, Fenstergröße und Tastaturreihenfolge. Weitere aktuelle Datenbefunde und Betriebsfragen stehen in `FORTSCHRITT.md`.
+
+## 10. Nächster Schritt
+
+Die vorhandene Version mit dem Nutzer abnehmen und die verbleibenden fachlichen Fragen klären. Masken und PostgreSQL-Anbindung sind implementiert. Weitere Module wie Zucht bleiben einem späteren Auftrag vorbehalten.
+
+## 11. Arbeitsauftrag für das Harness
+
+Pflege die bestehende PySide6-Version anhand dieses Entwurfs. Die ursprüngliche Beschränkung auf Beispieldaten wurde für das Speichern aus den Masken durch die Freigabe in Abschnitt 12 ersetzt. Automatische Schreibtests bleiben auf `biene_app_test` beschränkt.
+
+- Arbeite ausschließlich im Projektordner.
+- Verwende für lokale Tests Beispieldaten. Datenbank-Schreibtests ausschließlich gegen `biene_app_test`; Schutzprüfung aus Abschnitt 13 beachten. `biene_test` ist historisch und keine verlässliche Testgrundlage.
+- Keine Schemaänderungen, Migrationen oder Löschfunktionen. Speichern aus den Masken folgt Abschnitt 12; keine schreibenden Tests gegen `biene`.
+- Beschränke dich auf den beschriebenen Funktionsumfang. Keine zusätzlichen Funktionen, Benutzerverwaltung oder Diktateingabe.
+- Behalte die Trennung von Oberfläche, Fachregeln und vorhandenem PostgreSQL-Datenzugriff bei.
+- Triff bei offenen Gestaltungsfragen einfache, reversible Entscheidungen und dokumentiere sie. Erfinde keine fachlichen Regeln.
+- Teste insbesondere optionale Angaben, die getrennte Übernahme beider Bewertungswerte samt Quelldatum und die zeitliche Zuordnung wiederverwendeter Volksnamen.
+- Liefere eine startbare Anwendung, eine kurze Startanleitung, die benötigten Abhängigkeiten und eine Liste verbleibender offener Punkte.
+
+- Führe im Projektordner eine separate `FORTSCHRITT.md` und aktualisiere sie nach jedem abgeschlossenen Arbeitsschritt. Halte darin umgesetzte Funktionen, tatsächlich durchgeführte Prüfungen und deren Ergebnisse, offene Aufgaben, bekannte Fehler, getroffene Annahmen und den nächsten konkreten Schritt fest. Unterscheide implementierte von erfolgreich geprüften Funktionen.
+- Lies bei der Fortsetzung der Arbeit sowohl diesen Entwurf als auch `FORTSCHRITT.md`, damit spätere Läufe am dokumentierten Stand weiterarbeiten können.
+- Belasse Anforderungen in `bienen_app_entwurf.md` und den Umsetzungsstand in `FORTSCHRITT.md`. Ändere vereinbarte Anforderungen nicht eigenmächtig; dokumentiere notwendige Klärungen oder vorgeschlagene Abweichungen im Fortschrittsdokument.
+
+### Zusätzliche Grenzen und Abschluss
+
+- Vorhandene Arbeit erhalten: Dateien vor Änderungen inhaltlich prüfen. Keine Dateien ungeprüft überschreiben oder entfernen und keine fremden Änderungen zurücksetzen.
+- Abhängigkeiten ausschließlich in einer virtuellen Umgebung im Projekt installieren. Keine globalen Installationen oder Änderungen außerhalb des Projektordners.
+- Keine Veröffentlichung, kein Deployment und keine externen Dienste einrichten.
+- Die Anwendung bleibt eine lokale PySide6-Desktop-Anwendung. Keine Online-Verwaltung, keine Webanwendung, keine Cloud-Anbindung, keine Synchronisierung und kein Hosting ergänzen. Die vorhandene PostgreSQL-Anbindung bleibt davon unberührt; für Tests gelten die Grenzen aus Abschnitt 13, für den Anwendungsbetrieb die Freigabe aus Abschnitt 12.
+- Klarer Abschluss: Sobald die vereinbarte erste Version startet und die Kernabläufe geprüft sind, Ergebnisse und verbleibende Einschränkungen in `FORTSCHRITT.md` dokumentieren und die Arbeit beenden. Den Funktionsumfang nicht eigenständig erweitern. Bei einem nicht selbst lösbaren Hindernis den konkreten Blocker dokumentieren und rückfragen, statt den Umfang auszuweiten.
+
+### Programmierstil und Wartbarkeit
+
+Leitlinie: Der Code soll für einen etwas erfahrenen Programmierer ohne Spezialwissen verständlich und direkt änderbar sein. Der Nutzer soll selbst Felder, Masken und Abläufe anpassen können, ohne einen Übersetzer für die Architektur zu benötigen.
+
+- Aussagekräftige, konsistente Namen, überschaubare Dateien und kurze, klar abgegrenzte Funktionen verwenden.
+- Einfache Funktionen und Klassen bevorzugen. Keine unnötigen Abstraktionen, komplizierten Vererbungshierarchien, versteckten Automatismen oder universellen Framework-Konstruktionen einführen. Die nötige Verwendung der PySide6-Klassen bleibt selbstverständlich möglich.
+- Lieber etwas unkomplizierte Wiederholung als eine schwer durchschaubare Universallösung. Gemeinsame fachliche Regeln trotzdem an einer nachvollziehbaren Stelle halten.
+- Oberfläche, fachliche Regeln und Datenzugriff klar trennen, ohne dafür unnötig viele Schichten einzuführen. SQL-Abfragen gut lesbar in einem eigenen Datenzugriffsmodul halten; kein SQL direkt in Schaltflächen-Ereignissen.
+- Einheitlichen Python-Stil nach PEP 8, Typangaben an Funktionsschnittstellen und automatische Formatierung verwenden.
+- Zusätzliche Abhängigkeiten auf konkret benötigte Bibliotheken begrenzen; kein weiteres Framework ohne nachvollziehbaren Nutzen.
+- Fehler nicht still verschlucken: verständliche Meldungen in der Oberfläche und technische Details im Protokoll vorsehen. Keine Passwörter oder sonstigen Zugangsdaten protokollieren.
+- Eine kurze Orientierung zur Projektstruktur liefern: Welche Datei macht was, und wo werden Felder, Masken, Auswahlwerte und fachliche Regeln geändert?
+- Fachliche Regeln unabhängig von der Oberfläche mit lokalen Beispieldaten testen.
+
+#### Kommentare an kritischen Stellen
+
+Kommentare auf Deutsch schreiben. Sie erklären vor allem das Warum, fachliche Annahmen und nicht offensichtliche Zusammenhänge. Leicht verständliche Anweisungen nicht lediglich in Worten wiederholen. Kommentare bei Änderungen am zugehörigen Code mitpflegen.
+
+Insbesondere erläutern:
+
+- **Tabellenvererbung:** Warum eine Abfrage Behandlungen und Fütterungen einschließt oder ausschließt.
+- **Volkszuordnung:** Wie Volksname und Zeitraum verschiedene Belegungen desselben physischen Platzes auseinanderhalten; welche Datumsgrenzen gelten.
+- **Bewertungsübernahme:** Warum Sanftmut und Volksstärke unterschiedliche Quellen und Datumsangaben haben können.
+- **Leere Felder:** Warum „nicht geprüft“ beziehungsweise `NULL` nicht dasselbe wie „Nein“ beziehungsweise `false` ist.
+- **Speichern und Korrigieren:** Wie die konkrete Tabelle und der Datensatz bestimmt werden und wie bei Fehlern abgebrochen beziehungsweise eine Transaktion zurückgerollt wird.
+
+## 12. Design-Entscheidungen der ersten Version
+
+Stand: 4. Dezember 2026. Ergänzt nach Umsetzung der ersten Version; die Anforderungen zur übergeordneten Modulauswahl und zum Menü „Module“ wurden nach Nutzerabstimmung in Abschnitt 4 ergänzt. Der Umsetzungsstand steht in `FORTSCHRITT.md`.
+
+### Vom Nutzer festgelegt
+
+- **Mehrere Bewertungen am selben Datum** (Abschnitt 9, Punkt 2): Es gilt der letzte Eintrag nach `id`.
+- **id-Anzeige:** Die `id` bleibt im Hintergrund und wird in der Oberfläche nicht angezeigt; sie dient nur zur eindeutigen Bestimmung des Datensatzes zusammen mit der Herkunftstabelle.
+- **Datum** (Abschnitt 9, Punkt 3): Das Datum ist Pflicht; Vorgabe ist der aktuelle Tag. Gilt für Durchsicht, Behandlung, Fütterung und für das Erstellungsdatum eines Volkes.
+- **Ablageort:** Die Anwendung liegt im selben Ordner wie dieser Entwurf.
+- **Echte Daten statt erfundener Beispieldaten:** Die Masken sollen die Daten aus der Datenbank zeigen. Umsetzung siehe „Datenbankzugriff“.
+
+### Datenbankzugriff
+
+- Beim Start werden Völker, Durchsichten, Behandlungen, Fütterungen und die Auswahllisten aus `biene` auf `localhost:5432` in einer Nur-Lese-Sitzung geladen (`default_transaction_read_only=on`).
+- Gespeichert wird getrennt davon, je Speicherung in einer eigenen Transaktion (siehe „Speichern in die Datenbank `biene`“). Die Statuszeile zeigt dauerhaft, mit welcher Datenbank gearbeitet wird und ob Speichern dorthin schreibt. Schreibende automatische Tests laufen weiterhin nie gegen `biene`.
+- Zugangsdaten werden wie bei psql aus `~/.pgpass` gelesen und stehen nicht im Code. Eine andere Datenbank lässt sich über die Umgebungsvariable `BIENEN_DB` wählen; `--beispieldaten` startet mit erfundenen Beispieldaten. Ist die Datenbank nicht erreichbar, erscheinen Beispieldaten mit deutlichem Hinweis.
+- Gelesene Auswahlquellen (Abschnitt 9, Punkt 1 – erledigt): Königin aus `koenigin.koenigin`, Mengeneinheit aus `mengeneinheit.mengeneinheit`, Stand aus `stand.kuerzel` (passt zu `volk.stand`). Die Spalten von `durchsicht`, `behandlung` und `fuetterung` entsprechen Abschnitt 7.
+- Reguläre Durchsichten werden mit `FROM ONLY durchsicht` gelesen, Behandlungen und Fütterungen aus ihren eigenen Tabellen; eindeutig ist ein Eintrag nur über Tabelle + `id`.
+
+### Speichern in die Datenbank `biene` (vom Nutzer freigegeben)
+
+- **Vom Nutzer festgelegt (4. Dezember 2026):** „Ich möchte die Änderungen in der Maske auch in die Datenbank schreiben.“ Speichern in den Masken schreibt seitdem in `biene`. Diese Freigabe ersetzt für das Speichern aus den Masken die ursprüngliche, inzwischen abgelöste Grenze „keine Datenänderungen“ des ersten Arbeitsauftrags; Schemaänderungen, Migrationen und Löschen bleiben ausgeschlossen.
+- Vor der Umstellung wurde eine vollständige Sicherung angelegt: `sicherungen/biene_vor_schreibzugriff_2026-12-04.dump` (pg_dump, 31 Tabellen).
+- `--nur-lesen` schaltet zurück auf eine reine Arbeitskopie; `BIENEN_DB` wählt eine andere Datenbank, z. B. die Testkopie.
+- Getestet wird schreibend weiterhin ausschließlich gegen die Testkopie `biene_app_test`, die am 4. Dezember 2026 per `pg_dump` aus `biene` angelegt wurde (`biene` dabei nur gelesen). Die Tests räumen ihre Datensätze wieder auf.
+- Jede Speicherung ist eine Transaktion. Neue Einträge nur in die Tabelle ihrer Art, Änderungen mit `UPDATE ONLY <tabelle> … WHERE id = …` und Prüfung auf genau einen Datensatz, sonst ROLLBACK. Leere Felder werden als `NULL` gespeichert, nicht als `false`.
+- Neue ids: Die Anwendung holt `nextval` aus `volk_seq` bzw. `durchsicht_seq`, bis die id in der ganzen Tabellenfamilie frei ist (siehe Befund unten). Schema und Sequenzdefinition bleiben unverändert. `nextval` erhöht den Sequenzzähler; diese Zählerfortschritte werden auch bei einem Rollback nicht zurückgenommen.
+
+### Historische Befunde in den Daten von `biene` (damaliger Bericht; nicht erneut geprüft)
+
+- `volk_seq` steht bei 21, die größte `volk.id` ist 27; `durchsicht_seq` steht bei 530, die größte id ist 537. Ein normales Anlegen würde bei `volk` scheitern und bei Behandlung/Fütterung eine bereits in `durchsicht` vergebene id erzeugen – vermutlich die Ursache der doppelten ids. Empfehlung: Sequenzen in Navicat auf die größte id setzen (Entscheidung des Nutzers).
+
+- 65 reguläre Durchsichten haben dieselbe `id` wie eine Behandlung, 64 davon mit gleichem Datum und Volk – vermutlich doppelt erfasst. Die Anwendung zeigt beide getrennt an.
+- Volk 11 hat den Stand „DrdB“, der in der Tabelle `stand` fehlt (vorhanden: GarE, DrsB, zuHa). Der Wert bleibt beim Bearbeiten erhalten.
+
+### Vorläufig gewählt (einfach, umkehrbar, noch zu bestätigen)
+
+- **Datumsgrenzen einer Belegung:** Ein Eintrag gehört zur Belegung, wenn `erstellt <= datum <= aufgeloest` (beide Grenzen eingeschlossen; offenes Ende bei aktivem Volk).
+- **Altdaten ohne Datum:** Einträge ohne Datum und Völker ohne Erstellungsdatum werden keiner Belegung zugeordnet; die Übersicht zeigt dann „Erstellungsdatum fehlt“ statt geratener Werte.
+- **Völkerübersicht** (Abschnitt 9, Punkt 4): Tabelle mit den Spalten Volk, Stand, Sanftmut, Volksstärke, Letzte Durchsicht, Königin. Bewertungen erscheinen als „Wert (Datum)“ in einer Zelle, damit Wert und Quelldatum zusammenbleiben; ohne Bewertung steht „nicht bewertet“. Die letzte reguläre Durchsicht steht in einer eigenen Spalte.
+- **Bedienung:** Unter der Übersicht die Schaltflächen Durchsicht, Behandlung, Fütterung, Einträge und Volk bearbeiten; oben „Neues Volk“. Hauptfenster etwa 1000 × 600 Pixel.
+- **Parallele Module:** Umgesetzt als Reiter in einem Fenster (nicht als getrennte Fenster); je Modul höchstens ein Reiter. Alle Module teilen dieselbe Datenquelle im Arbeitsspeicher; Schreibvorgänge öffnen jeweils eine eigene Datenbankverbindung. Getrennte Fenster nebeneinander wären eine mögliche spätere Erweiterung.
+- **Eintragsmasken:** Eine gemeinsame Gruppe „Beobachtungen und Bewertung“ mit den geerbten Feldern, darunter die Zusatzfelder der jeweiligen Art. Ja/Nein-Felder als Auswahl „nicht geprüft / Ja / Nein“, Bewertungen als Auswahl „nicht bewertet / 1–5“.
+- **Letzte Bewertung übernehmen:** Zeigt neben der Schaltfläche, aus welchem Datum Sanftmut und Volksstärke übernommen wurden. Beim Bearbeiten wird der gerade geöffnete Eintrag nicht als eigene Quelle verwendet.
+- **Ungespeicherte Änderungen** (Abschnitt 9, Punkt 6): Beim Schließen einer Maske mit geänderten Angaben erscheint eine Rückfrage.
+- **Krankheit:** Freitext mit höchstens 30 Zeichen, da keine feste Auswahlliste vereinbart ist.
+- **Konzentration** (Abschnitt 9, Punkt 5): Kommazahl ohne Einheitenangabe; ein unveränderter Wert wird beim Speichern nicht gerundet.
+- **Stand-Auswahl:** Aus `stand.kuerzel` (bei Beispieldaten aus den vorhandenen Werten von `volk.stand`).
+- **Plausibilität:** Ein Auflösungsdatum vor dem Erstellungsdatum wird nicht gespeichert.
+- **Volk auflösen:** Erfolgt über das Feld „Aufgelöst“ in der Volkmaske; das Volk verschwindet danach aus der Übersicht.
+
+### Weiterhin offen
+
+- Einheit und Bedeutung von Konzentration und Wartezeit.
+- Datenbankrolle für eine spätere Weitergabe; Korrektur der Sequenzen in Navicat (empfohlen).
+- Klärung der oben genannten Datenbefunde.
+- Bestätigung der oben gewählten Datumsgrenzen.
+- Tastaturreihenfolge und endgültige Fenstergröße.
+
+## 13. Ergänzungen nach erneuter Prüfung (4. Dezember 2026)
+
+### Arbeiten mit Navicat (vereinbarter Ablauf)
+
+- Vor manuellen Änderungen in Navicat die Bienen-App vollständig beenden.
+- Änderungen an Daten oder Auswahlwerten in Navicat durchführen und abschließen.
+- Danach die Bienen-App neu starten. Daten und Auswahllisten werden beim Start neu geladen.
+- App und Navicat werden nicht gleichzeitig zum Bearbeiten verwendet. Eine zusätzliche Konfliktprüfung oder eine Funktion „Daten neu laden“ ist für diesen vereinbarten Ablauf vorerst nicht erforderlich.
+
+### Schutz der automatischen Schreibtests
+
+- Schreibtests sind ausschließlich für die ausdrücklich angegebene Datenbank `biene_app_test` zugelassen. `biene`, die historische `biene_test`, andere Namen und Verbindungen ohne expliziten Datenbanknamen werden vor dem ersten Verbindungsversuch abgelehnt.
+- Die Prüfung verwendet den PostgreSQL-Verbindungsparser von psycopg. Sie berücksichtigt Anführungszeichen, PostgreSQL-URLs und mehrfach angegebene Parameter; anschließend werden die Angaben normalisiert.
+- Die Prüfung ist eine explizite Fehlerprüfung statt eines `assert` und bleibt daher auch bei Python-Optimierung (`-O`) wirksam.
+- `BIENEN_TEST_DB` darf Host, Port und Zugang der Testkopie konfigurieren, aber keinen anderen Datenbanknamen. Die Schutzprüfung betrifft nur automatische Schreibtests; das freigegebene Speichern der Anwendung in `biene` bleibt unverändert.
