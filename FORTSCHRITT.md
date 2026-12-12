@@ -1,6 +1,6 @@
 # Fortschritt – Bienen-App
 
-Stand: 12. Dezember 2026, Module „Zucht & Königinnen“ und „Ernte & Abfüllen“ ergänzt, Konzentration in Prozent; vollständige Prüfung mit 80 Tests (Datenbanktests lesend gegen `biene`, schreibend nur gegen `biene_app_test`).
+Stand: 12. Dezember 2026, Altdatenfehler nach Projektanalyse behoben; anschließend Sicherheitsprüfung (siehe Abschnitt unten). Neueste Prüfung: alle 85 Tests bestanden (70 lokale und 15 Datenbanktests; die Datenbanken waren diesmal erreichbar). Die frühere vollständige Prüfung mit 80 Tests bleibt unten als historischer Nachweis erhalten.
 Anforderungen: `bienen_app_entwurf.md`. Bedienung: `README.md`.
 Frühere Berichte unverändert archiviert in `ENTWICKLUNGSVERLAUF.md`.
 
@@ -30,7 +30,7 @@ Frühere Berichte unverändert archiviert in `ENTWICKLUNGSVERLAUF.md`.
 
 ## Prüfstand und Beleglage
 
-Letzte vollständige Prüfung: 12. Dezember 2026, alle Testgruppen einzeln und gemeinsam ausgeführt (`unittest discover -s tests`, 80 Tests, alle bestanden), Datenbanken erreichbar.
+Frühere vollständige Prüfung vor den Altdatenkorrekturen: 12. Dezember 2026, alle Testgruppen einzeln und gemeinsam ausgeführt (`unittest discover -s tests`, 80 Tests, alle bestanden), Datenbanken damals erreichbar. Die folgende Tabelle beschreibt diesen früheren Stand; die neueste Prüfung steht im Abschnitt „Altdatenkorrekturen“.
 
 | Bereich | Testdatei | Tests | Ergebnis der letzten Prüfung |
 |---|---|---|---|
@@ -98,6 +98,172 @@ Alle Schritte sind für den 4. Dezember 2026 dokumentiert; genaue Uhrzeiten oder
 - Zucht – Datenbefunde (lesend, 12. Dezember 2026, nicht verändert): 4 doppelte Königinnennamen (z. B. „Schell F1“, „Eggert F0“); Königin „Schell Carnica  F1“ (doppeltes Leerzeichen, Volk 02) passt nicht genau zu `volk.koenigin` „Schell Carnica F1“; Rasse „Buckafst“ (Tippfehler) bei einer Königin; Zuchtserie „10“: Datum 23.06.2024, laut Notiz aber Start am 03.07.2024 – beim nächsten Speichern würde der Schlupf auf 04.07.2024 berechnet (Maske warnt).
 - Ernte & Abfüllen – offene Fragen: Sollen die Honigsorten vereinheitlicht und in der Tabelle `honigsorte` gepflegt werden (derzeit „Früh/Sommer“ bei Ernte, „Frühtracht/Sommertracht“ bei Abfüllung)? Ist der Wassergehalt in Prozent? Soll auch `schleuderung` (23 Datensätze) ins Modul?
 - Zucht – offene Fragen: Sollen `koenigin.volk` und `volk.koenigin` künftig abgeglichen werden? Bestätigung der vorläufigen Entscheidungen (Name gesperrt, Pflichtangaben) aus Entwurf Abschnitt 14.
+
+## Ergänzende Projektanalyse mit Codex (12. Dezember 2026)
+
+Historischer Analysebericht vor der anschließenden Korrektur: Befunde 1–3
+sind inzwischen bearbeitet, siehe „Altdatenkorrekturen“ weiter unten.
+
+Prüfumfang: die vier Projekt-Markdown-Dateien, Start und Datenzugriff,
+Fachregeln, Eingabefelder und Masken sowie die vorhandenen Tests. Reine
+Analyse; keine Fehlerkorrekturen am Anwendungscode und keine Datenbankdaten
+geändert. Die folgenden Ergebnisse ergänzen den historischen Prüfstand oben.
+
+**Aktuelle Prüfung:** 65 Tests ohne Datenbank mit dem vorhandenen
+`unittest` und Qt ohne Fenster ausgeführt, alle bestanden. Die weiteren
+15 Datenbanktests wurden aufgerufen, aber wegen nicht erreichbarer Datenbanken
+`biene` und `biene_app_test` vollständig übersprungen. Das belegt keine
+aktuelle Datenbankfunktion. Craft Anything meldet eine erfolgreiche
+Python-Kompilierung; sein eigener Testaufruf scheitert am fehlenden `pytest`.
+Das Projekt verwendet `unittest`, dessen 65 lokale Tests separat liefen;
+eine zusätzliche Testbibliothek wurde nicht installiert. Kein visueller
+Vergleich und keine Wiederherstellungsprüfung der Sicherungen durchgeführt.
+
+### Befunde, nach Bedeutung
+
+1. **Bearbeitungsmaske kann bei negativen alten Ganzzahlen nicht öffnen.**
+   `GanzzahlFeld.wert()` lehnt negative Werte ab, und die Masken sammeln
+   bereits beim Aufbau ihre Ausgangswerte außerhalb der Fehlerbehandlung.
+   Mit einer erfundenen Ernte (`menge=-1`) wirft schon der Konstruktor von
+   `ErnteMaske` einen `EingabeFehler`. Ob solche Werte tatsächlich gespeichert
+   sind, wurde mangels Datenbankzugriff nicht festgestellt. Vorschlag:
+   Altdaten kontrolliert anzeigen und eine Korrektur ermöglichen, statt den
+   Dialogaufbau abzubrechen; durch einen gezielten Test absichern.
+2. **Erhalt alter Jahresangaben ist nicht durchgängig umgesetzt.**
+   `JahrFeld` erhält ausdrücklich unveränderte Altwerte, aber
+   `_koenigin_pruefen` verlangt auch beim Bearbeiten stets vier Ziffern.
+   Mit einer erfundenen Königin mit Jahr `24` reproduziert: Maske öffnet,
+   unverändertes Jahr verhindert das Speichern. Vorschlag: die Behandlung
+   unveränderter Altwerte zwischen Eingabefeld und Speicherprüfung angleichen
+   und den gesamten Bearbeitungsablauf testen.
+3. **Entwurf enthält überholte Aussagen.** In Abschnitt 2 steht bei Ernte
+   noch „Keine Sequenz“, obwohl Abschnitt 15 und der Code `ernte_seq`
+   verwenden. Abschnitt 3 bezeichnet die Datumsgrenzen noch als ungeklärt,
+   obwohl Abschnitt 12 die Bestätigung dokumentiert. Die Historie soll
+   historisch bleiben; solche Aussagen im geltenden Entwurf sollten auf die
+   aktuellen Entscheidungen verweisen.
+4. **Versionsverwaltung erfasst nicht alle aktuellen Module.** Beim Prüfen
+   meldet Git unter anderem die neuen Zucht- und Erntemasken sowie deren
+   Tests als unversioniert; zugleich sind generierte Zwischendateien erfasst.
+   Eine vollständige Wiederherstellung des aktuellen Projekts allein aus
+   einem Commit ist damit nicht belegt. Keine Git-Änderungen vorgenommen.
+
+Positiv: Oberfläche, Regeln und Datenbankzugriff sind nachvollziehbar
+getrennt. Schreiben verwendet Transaktionen und `UPDATE ONLY`; die lokale
+Arbeitskopie wird erst nach erfolgreichem Commit geändert. Der Schutz der
+Schreibtests prüft den expliziten Namen der Testkopie und ist selbst getestet.
+Der vereinbarte getrennte Navicat-Betrieb sowie erlaubte gleiche IDs in
+unterschiedlichen Tabellen sind bewusste Entscheidungen, keine neuen Fehler.
+
+Zum Zeitpunkt der Analyse empfohlener nächster Auftrag: die beiden reproduzierten Altdatenprobleme
+beheben und durch gezielte Tests absichern, anschließend die veralteten
+Entwurfsaussagen berichtigen. Datenbankfunktion und tatsächliche Betroffenheit
+der Altdaten bleiben bis zu einer Prüfung mit erreichbarer Datenbank offen.
+
+## Altdatenkorrekturen (12. Dezember 2026)
+
+Auftrag: „Bitte Fehler beheben und entsprechend dokumentieren“.
+
+- `GanzzahlFeld` erhält den geladenen Originalwert, auch wenn dieser negativ
+  oder außerhalb des Eingabebereichs ist. Masken öffnen dadurch wieder;
+  unveränderte Altwerte blockieren weder das Speichern anderer Angaben noch
+  das Schließen ohne Änderungen. Korrektur und Leeren sind möglich, neue
+  oder geänderte ungültige Zahleneingaben werden weiterhin abgelehnt.
+- Die Jahresprüfung vergleicht beim Ändern einer Königin mit dem tatsächlich
+  geladenen Datensatz. Nur dessen unveränderter Altwert wird akzeptiert;
+  neue/geänderte Jahresangaben bleiben vierstellig oder leer. Das gilt für
+  Arbeitskopie und PostgreSQL-Datenquelle. Auch unveränderte Leerzeichen in
+  einer alten Jahresangabe bleiben erhalten.
+- Fünf neue Regressionstests prüfen Ganzzahlgrenzen, den vollständigen
+  Ernte-Bearbeitungsablauf einschließlich Verwerfungsabfrage, unveränderte
+  und korrigierte Jahresangaben sowie beide Datenquellen. Beim Test der
+  PostgreSQL-Datenquelle ist ausschließlich die SQL-Ausführung ersetzt;
+  dieser Test ist kein Nachweis für eine echte Datenbanktransaktion.
+- Veraltete Aussagen zu `ernte_seq` und Datumsgrenzen im Entwurf berichtigt;
+  Regeln zum Erhalt der Altwerte und aktueller Prüfstand dokumentiert.
+- Vollständiger Aufruf von `unittest discover -s tests -v`: **85 Tests,
+  davon 70 bestanden und 15 übersprungen**, keine Fehler. Datenbanken waren
+  nicht erreichbar; keine Datenbankdaten oder Schemata geändert. Keine
+  zusätzlichen Abhängigkeiten installiert.
+- Abschließendes `rebuild_check`: Python-Kompilierung bestanden. Der
+  Craft-Anything-Testaufruf konnte mangels `pytest` nicht laufen; maßgeblich
+  ist der separat ausgeführte projektnative `unittest`-Lauf oben.
+  `git diff --check` meldet keine Formatfehler. Ein visueller Vergleich wurde
+  nicht durchgeführt.
+
+Git-Aufräumen und Einchecken bleiben ausstehend; vorhandene Änderungen und
+unversionierte Dateien wurden nicht eigenmächtig in einen Commit übernommen.
+Ob entsprechende Altwerte tatsächlich in der Datenbank vorkommen, bleibt
+ungeklärt. Die Fehlerkorrektur ist mit erfundenen Daten nachgewiesen.
+
+## Sicherheitsprüfung (12. Dezember 2026)
+
+Auftrag: „Teste die App auf mögliche Schwachstellen.“ Reine Analyse und Prüfung
+von Quellcode, Tests und Dateiablage; keine Datenbankdaten und kein Schema
+geändert. Prüfumfang: SQL-Zugriff (`biene_lesen.py`, `datenbank_schreiben.py`),
+Eingabevalidierung (`eingabefelder.py`, `datenzugriff.py`), Start und Protokoll
+(`main.py`), Schutz der Schreibtests (`schreibtest_schutz.py`) sowie die
+Dateiablage im Projektordner. Als Ergänzung der vollständige Testlauf (siehe
+„Aktuelle Prüfbelege“).
+
+### Keine kritischen Schwachstellen im Anwendungscode
+
+- **SQL-Injection:** Alle Werte werden ausschließlich über `%s`-Platzhalter an
+  psycopg übergeben. Tabellen-, Spalten- und Sequenznamen stammen nur aus den
+  festen Listen in `modelle.py` bzw. aus Konstanten (`volk`, `durchsicht`,
+  `behandlung`, `fuetterung`, `koenigin`, `zuchtserie`, `ernte`, `abfuellung`
+  und die `…_seq`-Sequenzen), nie aus Nutzereingaben. Die Eintragsart wird in
+  `_werte_pruefen` auf die drei bekannten Tabellen begrenzt. Kein
+  String-Zusammenbau mit Nutzerwerten → kein SQL-Injection-Pfad gefunden.
+- **Command-/Code-Injection:** Kein `eval`, `exec`, `subprocess`, `os.system`,
+  `shell=True`, `pickle` oder `yaml.load` im Anwendungscode.
+- **Zugangsdaten:** Kein Passwort im Code. libpq liest wie bei psql aus
+  `~/.pgpass` (vorhanden und mit 0600 geschützt). `BIENEN_DB` enthält keine
+  festen Zugangsdaten; der Standardwert nennt nur Host, Port, Datenbank und
+  Timeout.
+- **Protokoll:** `bienen_app.log` enthält nur Zählwerte und Fehlertypen, keine
+  Passwörter oder Verbindungszeichenfolgen. `datenbankname()` extrahiert für
+  Anzeige und Protokoll nur den Datenbanknamen.
+- **Nur-Lese-Absicherung beim Laden:** doppelt (`default_transaction_read_only=on`
+  in der Sitzung und `verbindung.read_only = True` in psycopg).
+- **Schreiben:** je Speicherung eine eigene Transaktion, `UPDATE ONLY`, Prüfung
+  auf genau einen Datensatz, ROLLBACK bei Fehler.
+- **Schreibtest-Schutz:** psycopg-Verbindungsparser, expliziter Datenbankname
+  `biene_app_test`, keine `assert`-Basis (wirkt auch mit Python `-O`); selbst
+  getestet.
+
+### Schwachstellen in der Dateiablage und Versionsverwaltung (nicht im Code)
+
+1. **Keine `.gitignore`.** Unversioniert und damit bei einem späteren Commit
+   oder einer Weitergabe gefährdet: `sicherungen/` (vier ~41-MB-PostgreSQL-Dumps
+   mit personenbezogenen Imkerdaten, u. a. aus `adresse`, `kontakt`,
+   `veterinaer`, `zuechter`), `agent-session.jsonl` (~5,6 MB Agent-Sitzung),
+   `bienen_app.log`, `.venv/`, `__pycache__/`, `.DS_Store`, `.idea/`, `inbox/`,
+   `feed.json`, `craft.json`, `usage.json`. Empfehlung: `.gitignore` anlegen,
+   bevor etwas eingecheckt oder geteilt wird.
+2. **Weltlesbare Sicherungen und Protokoll.** `sicherungen/*.dump` und
+   `bienen_app.log` haben Modus 0644 und sind für andere lokale Benutzer
+   lesbar. Empfehlung: Dumps mit `chmod 600` schützen.
+3. **`datenbankname()` zerlegt nur Schlüssel/Wert-Paare.** Bei URL-Form
+   (`postgresql://…`) wird „?“ angezeigt. Betrifft nur Anzeige/Protokoll, nicht
+   die Sicherheit; geringe Priorität.
+4. **`--screenshot` schreibt an einen beliebigen Pfad** (inklusive
+   `mkdir -p`). Nur lokale Befehlszeile, geringe Priorität.
+5. **Kein erzwungenes SSL.** Verbindung zu lokalem PostgreSQL mit
+   libpq-Standard (`sslmode=prefer`); für den lokalen Einzelbenutzer
+   unkritisch, für eine spätere Weitergabe über ein Netz zu prüfen.
+
+Bewusste, dokumentierte Entscheidungen (keine neuen Fehler): kein
+gleichzeitiges Bearbeiten mit Navicat, das kleine Zeitfenster bei der freien
+id-Vergabe, kein Abgleich `koenigin.volk`/`volk.koenigin`.
+
+### Aktuelle Prüfbelege
+
+Vollständiger Lauf `unittest discover -s tests -v` am 12. Dezember 2026:
+**85 Tests, alle bestanden** (0 übersprungen). Die Datenbanken `biene` und
+`biene_app_test` waren diesmal erreichbar; damit sind auch die 15
+Datenbanktests (6 Lesen aus `biene`, 9 Schreiben in die Testkopie) erneut
+belegt. Die Schreibtests räumen ihre Datensätze im `tearDown` wieder auf.
 
 ## Nächster Schritt
 

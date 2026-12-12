@@ -311,8 +311,8 @@ class BeispielDatenquelle:
 
     def koenigin_aendern(self, koenigin_id: int, werte: dict) -> None:
         """Königin ändern. Der Name bleibt unverändert (siehe ``_koenigin_felder``)."""
-        self._koenigin_pruefen(werte, neu=False)
         koenigin = self._koenigin_finden(koenigin_id)
+        self._koenigin_pruefen(werte, neu=False, vorhanden=koenigin)
         for name in self._koenigin_felder(werte):
             setattr(koenigin, name, werte[name])
 
@@ -324,11 +324,16 @@ class BeispielDatenquelle:
         # nur bewusst über Navicat.
         return [f for f in KOENIGIN_FELDER if f != "koenigin" and f in werte]
 
-    def _koenigin_pruefen(self, werte: dict, neu: bool) -> None:
+    def _koenigin_pruefen(self, werte: dict, neu: bool,
+                         vorhanden: Koenigin | None = None) -> None:
         if neu and not werte.get("koenigin"):
             # Ohne Namen ließe sich die Königin keinem Volk zuordnen.
             raise SpeicherFehler("Bitte einen Namen für die Königin angeben.")
         jahr = werte.get("jahr")
+        # Nur der tatsächlich gespeicherte Altwert darf unverändert bleiben;
+        # neue/geänderte Jahresangaben müssen weiterhin vierstellig sein.
+        if not neu and vorhanden is not None and jahr == vorhanden.jahr:
+            return
         if jahr is not None and not (len(jahr) == 4 and jahr.isdigit()):
             raise SpeicherFehler("Das Jahr bitte vierstellig angeben, z. B. 2026.")
 

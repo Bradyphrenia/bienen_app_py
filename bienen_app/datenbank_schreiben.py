@@ -193,8 +193,8 @@ class DatenbankDatenquelle(BeispielDatenquelle):
         return neue_id
 
     def koenigin_aendern(self, koenigin_id: int, werte: dict) -> None:
-        self._koenigin_pruefen(werte, neu=False)
         koenigin = self._koenigin_finden(koenigin_id)
+        self._koenigin_pruefen(werte, neu=False, vorhanden=koenigin)
         felder = self._koenigin_felder(werte)  # ohne Namen: nach Anlage gesperrt
         if not felder:
             return

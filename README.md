@@ -115,4 +115,10 @@ Die Schutzprüfung lässt sich ohne Datenbankzugriff testen:
 - `FORTSCHRITT.md`: aktueller Stand, offene Punkte und Prüfbelege.
 - `ENTWICKLUNGSVERLAUF.md`: archivierte frühere Berichte, keine aktuellen Arbeitsanweisungen.
 
-80 Testmethoden sind vorhanden; bei der letzten Prüfung am 12. Dezember 2026 wurden alle 80 erfolgreich ausgeführt, einschließlich der 15 Datenbanktests (Einzelheiten in `FORTSCHRITT.md`). Die allgemeine Testanweisung oben umfasst auch Datenbanktests, soweit die jeweiligen Datenbanken erreichbar sind.
+85 Testmethoden sind vorhanden. Bei der neuesten Prüfung am 12. Dezember 2026 bestanden alle 85 Tests, einschließlich der 15 Datenbanktests (Datenbanken `biene` und `biene_app_test` waren erreichbar). Die allgemeine Testanweisung oben umfasst auch Datenbanktests, soweit die jeweiligen Datenbanken erreichbar sind. Ergebnisse der Sicherheitsprüfung stehen in `FORTSCHRITT.md`.
+
+Altdaten beim Bearbeiten: Bereits gespeicherte Ganzzahlen außerhalb des
+Eingabebereichs und alte Jahresangaben einer Königin bleiben unverändert
+erhalten. Andere Angaben können trotzdem gespeichert werden; die Altwerte
+lassen sich korrigieren oder leeren. Neue und geänderte Eingaben werden
+weiterhin geprüft.

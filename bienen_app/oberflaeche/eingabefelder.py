@@ -111,15 +111,23 @@ class TextFeld(QLineEdit):
 
 
 class GanzzahlFeld(QLineEdit):
-    """Ganze Zahl oder leer (Mengen haben keine Nachkommastellen)."""
+    """Ganze Zahl oder leer; unveränderte Altwerte bleiben erhalten.
+
+    Auch ein negativer Altwert muss beim Öffnen einer Maske lesbar sein.
+    Neue und geänderte Eingaben unterliegen weiterhin dem gültigen Bereich.
+    """
 
     def __init__(self, maximum: int = 2_147_483_647) -> None:
         super().__init__()
         self.setValidator(QIntValidator(0, maximum, self))
         self.setPlaceholderText("leer")
+        self._original_wert: int | None = None
+        self._original_text = ""
 
     def wert(self) -> int | None:
         text = self.text().strip()
+        if text == self._original_text:
+            return self._original_wert
         if not text:
             return None
         # Qt erlaubt beim Tippen Zwischenstände, etwa eine zu große Zahl.
@@ -133,7 +141,9 @@ class GanzzahlFeld(QLineEdit):
         return wert
 
     def setze_wert(self, wert: int | None) -> None:
-        self.setText("" if wert is None else str(wert))
+        self._original_wert = wert
+        self._original_text = "" if wert is None else str(wert)
+        self.setText(self._original_text)
 
 
 class JahrFeld(QLineEdit):
@@ -151,9 +161,10 @@ class JahrFeld(QLineEdit):
         self._original = None
 
     def wert(self) -> str | None:
-        text = self.text().strip()
-        if self._original is not None and text == self._original:
+        # Auch Leerzeichen eines unveränderten Altwerts erhalten.
+        if self._original is not None and self.text() == self._original:
             return self._original
+        text = self.text().strip()
         if not text:
             return None
         if len(text) != 4 or not text.isdigit():

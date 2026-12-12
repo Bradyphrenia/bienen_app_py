@@ -33,7 +33,7 @@ Alle 31 ermittelten Benutzertabellen liegen im Schema `public`. Es wurden keine 
 | bilder | Späterer Umfang offen | — |
 | durchsicht | Erste Version – Maske **Durchsicht**; reguläre Durchsichten über `ONLY`; lesen und speichern | — |
 | ereignisse | Späterer Umfang offen | — |
-| ernte | Modul **Ernte & Abfüllen**, Unterseite Ernte; lesen und speichern (anlegen, bearbeiten; kein Löschen). Keine Sequenz | — |
+| ernte | Modul **Ernte & Abfüllen**, Unterseite Ernte; lesen und speichern (anlegen, bearbeiten; kein Löschen). Seit 12. Dezember 2026 Sequenz `ernte_seq` (Abschnitt 15) | — |
 | fuetterung | Erste Version – Maske **Fütterung**; lesen und speichern | durchsicht |
 | gewichte | Späterer Umfang offen | — |
 | harvests | Inaktiv, ausgeschlossen | — |
@@ -74,7 +74,7 @@ Sieben Tabellen sind ausdrücklich ausgeschlossen, bleiben aber unverändert erh
 - Keine zusätzliche Prüfung auf Doppelbelegung im Frontend gewünscht.
 - Einträge und Bewertungen früherer Belegungen dürfen nicht in das aktuelle Volk einfließen.
 
-Die genaue Grenzbehandlung der Datumsintervalle sowie der Umgang mit fehlenden Datumsangaben sind vor der Umsetzung zu bestimmen. Das Schema erzwingt keine lückenlosen oder überschneidungsfreien Zeiträume.
+Die Datumsgrenzen sind einschließend (vom Nutzer bestätigt, 12. Dezember 2026). Einträge ohne Datum und Völker ohne Erstellungsdatum werden keiner Belegung zugeordnet (Abschnitt 12). Das Schema erzwingt keine lückenlosen oder überschneidungsfreien Zeiträume.
 
 ## 4. Modulauswahl und Völkerübersicht
 
@@ -122,6 +122,13 @@ Die Erfassung erfolgt Volk für Volk. Kein automatischer Wechsel zum nächsten V
 - Das Feld `durchsicht.koenigin` bedeutet **Königin gesehen**, nicht Königin zugeordnet. Stifte werden separat erfasst.
 - Sanftmut und Volksstärke: jeweils Skala **1 bis 5**; 5 bedeutet am sanftmütigsten beziehungsweise am stärksten. Leer bedeutet nicht bewertet.
 - Mengen bei Behandlung und Fütterung nur als ganze Zahlen; keine Nachkommastellen erforderlich.
+
+Bestehende Ganzzahlen außerhalb des Eingabebereichs bleiben beim Bearbeiten
+sichtbar und unverändert erhalten, bis sie bewusst korrigiert oder geleert
+werden. Neue oder geänderte Zahleneingaben müssen den jeweiligen Bereich
+einhalten. Dasselbe gilt für alte Jahresangaben einer Königin: unverändert
+erhalten, bei Änderung vierstellig oder leer. So blockieren Altdaten nicht
+das Öffnen einer Maske oder das Speichern anderer Angaben.
 
 ### Korrektur bestehender Einträge
 

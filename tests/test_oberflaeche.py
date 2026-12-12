@@ -30,6 +30,25 @@ app = QApplication.instance() or QApplication([])
 
 
 class MaskenTests(unittest.TestCase):
+    def test_ganzzahl_altwert_erhalten_korrigieren_und_neu_pruefen(self) -> None:
+        feld = GanzzahlFeld(maximum=32767)
+        for alt in (-1, 40000):
+            with self.subTest(alt=alt):
+                feld.setze_wert(alt)
+                self.assertEqual(feld.wert(), alt)
+                for ungueltig in ("-2", "40001", "1,5"):
+                    feld.setText(ungueltig)
+                    with self.assertRaises(EingabeFehler):
+                        feld.wert()
+                feld.setText("12")
+                self.assertEqual(feld.wert(), 12)
+                feld.clear()
+                self.assertIsNone(feld.wert())
+        feld.setze_wert(None)
+        feld.setText("-1")
+        with self.assertRaises(EingabeFehler):
+            feld.wert()
+
     def setUp(self) -> None:
         self.daten = BeispielDatenquelle()
         self.volk = next(v for v in self.daten.aktive_voelker() if v.volk == "Volk 01")
