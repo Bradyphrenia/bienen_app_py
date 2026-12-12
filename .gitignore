@@ -1,0 +1,38 @@
+# ---------------------------------------------------------------------------
+# .gitignore – schützt sensible Daten und generierte Artefakte vor dem
+# Einchecken (Sicherheitsprüfung 12. Dezember 2026, siehe FORTSCHRITT.md).
+# ---------------------------------------------------------------------------
+
+# --- Sensible lokale Daten: niemals einchecken ---
+# PostgreSQL-Sicherungen enthalten personenbezogene Imkerdaten.
+sicherungen/
+# Agent-Sitzung des Harness (enthält die geführte Arbeit).
+agent-session.jsonl
+
+# --- Python ---
+.venv/
+__pycache__/
+*.py[cod]
+*$py.class
+*.egg-info/
+
+# --- macOS ---
+.DS_Store
+
+# --- IDE ---
+.idea/
+
+# --- Protokolle ---
+*.log
+
+# --- Harness-/Build-Arbeitsverzeichnisse (Craft Anything / DSH) ---
+inbox/
+pinned/
+capture/
+shots/
+checks/
+reference/
+investigation.cany/
+feed.json
+craft.json
+usage.json

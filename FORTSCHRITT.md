@@ -94,7 +94,7 @@ Alle Schritte sind für den 4. Dezember 2026 dokumentiert; genaue Uhrzeiten oder
 - Datenbefund weiter offen: 1 Volk mit Stand außerhalb von `stand` („DrdB“).
 - Geklärt (Nutzer, 12. Dezember 2026): Die Zähler (Sequenzen) sollen nur doppelte ids verhindern; zurückliegende Stände und Lücken (z. B. nach dem Löschen) sind egal und werden nicht korrigiert. Die App sucht beim Anlegen eine freie id.
 - Gleichzeitige externe Änderungen werden nicht erkannt. Das ist bei dem vereinbarten getrennten Navicat-Ablauf bewusst akzeptiert.
-- Seit dem 4. Dezember 2026 gibt es eine Git-Versionsverwaltung (erster Commit). Für die Zeit davor lässt sich die Vollständigkeit einzelner Codeänderungen nicht belegen. Im Commit liegen auch Zwischendateien (`__pycache__`, `.DS_Store`); eine `.gitignore` fehlt.
+- Seit dem 4. Dezember 2026 gibt es eine Git-Versionsverwaltung (erster Commit). Für die Zeit davor lässt sich die Vollständigkeit einzelner Codeänderungen nicht belegen. Im ersten Commit lagen auch Zwischendateien (`__pycache__`, `.DS_Store`); eine `.gitignore` wurde am 12. Dezember 2026 ergänzt und die Zwischendateien mit `git rm --cached` aus dem Index genommen (Sicherheitsprüfung).
 - Zucht – Datenbefunde (lesend, 12. Dezember 2026, nicht verändert): 4 doppelte Königinnennamen (z. B. „Schell F1“, „Eggert F0“); Königin „Schell Carnica  F1“ (doppeltes Leerzeichen, Volk 02) passt nicht genau zu `volk.koenigin` „Schell Carnica F1“; Rasse „Buckafst“ (Tippfehler) bei einer Königin; Zuchtserie „10“: Datum 23.06.2024, laut Notiz aber Start am 03.07.2024 – beim nächsten Speichern würde der Schlupf auf 04.07.2024 berechnet (Maske warnt).
 - Ernte & Abfüllen – offene Fragen: Sollen die Honigsorten vereinheitlicht und in der Tabelle `honigsorte` gepflegt werden (derzeit „Früh/Sommer“ bei Ernte, „Frühtracht/Sommertracht“ bei Abfüllung)? Ist der Wassergehalt in Prozent? Soll auch `schleuderung` (23 Datensätze) ins Modul?
 - Zucht – offene Fragen: Sollen `koenigin.volk` und `volk.koenigin` künftig abgeglichen werden? Bestätigung der vorläufigen Entscheidungen (Name gesperrt, Pflichtangaben) aus Entwurf Abschnitt 14.
@@ -234,16 +234,19 @@ Dateiablage im Projektordner. Als Ergänzung der vollständige Testlauf (siehe
 
 ### Schwachstellen in der Dateiablage und Versionsverwaltung (nicht im Code)
 
-1. **Keine `.gitignore`.** Unversioniert und damit bei einem späteren Commit
-   oder einer Weitergabe gefährdet: `sicherungen/` (vier ~41-MB-PostgreSQL-Dumps
-   mit personenbezogenen Imkerdaten, u. a. aus `adresse`, `kontakt`,
-   `veterinaer`, `zuechter`), `agent-session.jsonl` (~5,6 MB Agent-Sitzung),
-   `bienen_app.log`, `.venv/`, `__pycache__/`, `.DS_Store`, `.idea/`, `inbox/`,
-   `feed.json`, `craft.json`, `usage.json`. Empfehlung: `.gitignore` anlegen,
-   bevor etwas eingecheckt oder geteilt wird.
-2. **Weltlesbare Sicherungen und Protokoll.** `sicherungen/*.dump` und
-   `bienen_app.log` haben Modus 0644 und sind für andere lokale Benutzer
-   lesbar. Empfehlung: Dumps mit `chmod 600` schützen.
+1. **Keine `.gitignore`** – **behoben am 12. Dezember 2026.** Eine neu
+   angelegte `.gitignore` schützt jetzt `sicherungen/` (vier
+   ~41-MB-PostgreSQL-Dumps mit personenbezogenen Imkerdaten, u. a. aus
+   `adresse`, `kontakt`, `veterinaer`, `zuechter`), `agent-session.jsonl`,
+   `.venv/`, `__pycache__/`, `*.py[cod]`, `.DS_Store`, `.idea/`, alle `*.log`
+   sowie die Harness-Arbeitsverzeichnisse (`inbox/`, `pinned/`, `capture/`,
+   `shots/`, `checks/`, `reference/`, `investigation.cany/`, `feed.json`,
+   `craft.json`, `usage.json`). Verbleibend: bereits versionierte
+   Zwischendateien (`__pycache__/*.pyc`, `.DS_Store`) per `git rm --cached`
+   aus dem Index nehmen.
+2. **Weltlesbare Sicherungen und Protokoll** – **behoben am 12. Dezember 2026.**
+   `sicherungen/*.dump` und `bienen_app.log` wurden auf 0600 gesetzt und sind
+   damit nur noch für den Eigentümer lesbar.
 3. **`datenbankname()` zerlegt nur Schlüssel/Wert-Paare.** Bei URL-Form
    (`postgresql://…`) wird „?“ angezeigt. Betrifft nur Anzeige/Protokoll, nicht
    die Sicherheit; geringe Priorität.
@@ -256,6 +259,10 @@ Dateiablage im Projektordner. Als Ergänzung der vollständige Testlauf (siehe
 Bewusste, dokumentierte Entscheidungen (keine neuen Fehler): kein
 gleichzeitiges Bearbeiten mit Navicat, das kleine Zeitfenster bei der freien
 id-Vergabe, kein Abgleich `koenigin.volk`/`volk.koenigin`.
+
+Damit sind Befund 1 und 2 behoben, die versionierten Zwischendateien aus dem
+Index genommen und der Stand lokal eingecheckt; die Befunde 3–5 bleiben als
+geringfügig dokumentiert.
 
 ### Aktuelle Prüfbelege
 
