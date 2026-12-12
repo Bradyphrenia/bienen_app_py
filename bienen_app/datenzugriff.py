@@ -1,14 +1,13 @@
-"""Datenzugriff – die einzige Stelle, die Daten liest und schreibt.
+"""Datenzugriff der Oberfläche: Arbeitskopie im Arbeitsspeicher.
 
-Die Anwendung arbeitet mit einer Arbeitskopie im Arbeitsspeicher
-(``BeispielDatenquelle``): entweder nur lesend aus ``biene`` geladen
-(siehe ``biene_lesen.py``) oder mit erfundenen Beispieldaten. Änderungen
-gehen beim Beenden verloren; in die Datenbank ``biene`` wird nicht geschrieben.
+``BeispielDatenquelle`` hält alle geladenen Daten (aus ``biene`` gelesen
+oder erfundene Beispieldaten) und prüft Eingaben. Für sich allein speichert
+sie nur in der Arbeitskopie (``--nur-lesen``, ``--beispieldaten``);
+Änderungen gehen dann beim Beenden verloren.
 
-Für die spätere PostgreSQL-Anbindung wird eine zweite Klasse mit denselben
-Methodennamen geschrieben. Oberfläche und Regeln bleiben dann unverändert.
-Hinweise für diese spätere Klasse stehen jeweils in den Kommentaren
-("PostgreSQL:").
+Im Normalbetrieb wird ``DatenbankDatenquelle`` (``datenbank_schreiben.py``)
+verwendet: dieselben Methodennamen, aber jede Speicherung geht zuerst in die
+Datenbank. Die Kommentare „PostgreSQL:“ erklären das jeweilige Gegenstück.
 """
 
 from __future__ import annotations
@@ -17,12 +16,17 @@ import copy
 import logging
 from contextlib import contextmanager
 from dataclasses import fields
+from datetime import date
 
 from . import beispieldaten
 from .biene_lesen import Datenbestand
-from .modelle import (BEHANDLUNG, DURCHSICHT, FUETTERUNG, VOLK_FELDER, Eintrag,
-                      Volk, felder_der_art)
-from .regeln import bewertung_pruefen, ist_aktiv
+from .modelle import (ABFUELLUNG_FELDER, BEHANDLUNG, DURCHSICHT, ERNTE_FELDER,
+                      FUETTERUNG, KOENIGIN_FELDER, VOLK_FELDER, ZUCHTSERIE_FELDER,
+                      Abfuellung, Eintrag, Ernte, Koenigin, Volk, Zuchtserie,
+                      felder_der_art)
+from .regeln import bewertung_pruefen, ist_aktiv, zuchttermine
+
+KOENIGIN_STATUS = ["aktiv", "inaktiv"]
 
 log = logging.getLogger(__name__)
 
@@ -52,6 +56,14 @@ class BeispielDatenquelle:
                 mengeneinheiten=beispieldaten.beispiel_mengeneinheiten(),
                 staende=[],  # aus vorhandenen volk.stand-Werten
                 zusaetzliche_volksnamen=beispieldaten.beispiel_zusaetzliche_volksnamen(),
+                koenigin_datensaetze=beispieldaten.beispiel_koenigin_datensaetze(),
+                zuchtserien=beispieldaten.beispiel_zuchtserien(),
+                zuechter=beispieldaten.beispiel_zuechter(),
+                paarungsarten=beispieldaten.beispiel_paarungsarten(),
+                ernten=beispieldaten.beispiel_ernten(),
+                abfuellungen=beispieldaten.beispiel_abfuellungen(),
+                honigsorten=beispieldaten.beispiel_honigsorten(),
+                behaelter=beispieldaten.beispiel_behaelter(),
                 beschreibung=self.BESCHREIBUNG,
             )
         self.beschreibung = bestand.beschreibung or self.BESCHREIBUNG
@@ -61,10 +73,22 @@ class BeispielDatenquelle:
         self._mengeneinheiten = bestand.mengeneinheiten
         self._staende = bestand.staende
         self._freie_namen = bestand.zusaetzliche_volksnamen
+        self._koenigin_datensaetze: list[Koenigin] = bestand.koenigin_datensaetze
+        self._zuchtserien: list[Zuchtserie] = bestand.zuchtserien
+        self._zuechter = bestand.zuechter
+        self._paarungsarten = bestand.paarungsarten
+        self._ernten: list[Ernte] = bestand.ernten
+        self._abfuellungen: list[Abfuellung] = bestand.abfuellungen
+        self._honigsorten = bestand.honigsorten
+        self._behaelter = bestand.behaelter
         # Nachbildung der Sequenzen volk_seq und durchsicht_seq.
         # durchsicht_seq wird von allen drei Eintragstabellen gemeinsam genutzt.
         self._volk_seq = max((v.id for v in self._voelker), default=0)
         self._durchsicht_seq = max((e.id for e in self._eintraege), default=0)
+        self._koenigin_seq = max((k.id for k in self._koenigin_datensaetze), default=0)
+        self._zuchtserie_seq = max((z.id for z in self._zuchtserien), default=0)
+        self._ernte_id = max((e.id for e in self._ernten), default=0)
+        self._abfuellung_seq = max((a.id for a in self._abfuellungen), default=0)
 
     # ------------------------------------------------------------------
     # Transaktion
@@ -217,11 +241,17 @@ class BeispielDatenquelle:
         return sorted(namen)
 
     def koeniginnen(self) -> list[str]:
-        # PostgreSQL: Tabelle koenigin – Anzeige-/Schlüsselspalte noch offen.
-        return list(self._koeniginnen)
+        """Namen für „Zugeordnete Königin“ (Spalte koenigin.koenigin).
+
+        Enthält auch Königinnen, die in dieser Sitzung im Modul „Zucht“
+        angelegt wurden.
+        """
+        namen = set(self._koeniginnen) | {k.koenigin for k in self._koenigin_datensaetze
+                                          if k.koenigin}
+        return sorted(namen)
 
     def mengeneinheiten(self) -> list[str]:
-        # PostgreSQL: Tabelle mengeneinheit – Spalten noch offen.
+        # Aus der Datenbank: Tabelle mengeneinheit, Spalte mengeneinheit.
         return list(self._mengeneinheiten)
 
     def staende(self) -> list[str]:
@@ -255,3 +285,219 @@ class BeispielDatenquelle:
         # PostgreSQL: SELECT DISTINCT <feld> FROM <art> WHERE <feld> IS NOT NULL
         return sorted({e.wert(feld) for e in self._eintraege
                        if e.art == art and e.wert(feld)})
+
+    # ------------------------------------------------------------------
+    # Modul „Zucht“: Königinnen (Tabelle koenigin)
+    # ------------------------------------------------------------------
+    def koenigin_liste(self, nur_aktive: bool = False) -> list[Koenigin]:
+        """Königinnen, neuester Jahrgang zuerst; wahlweise nur Status „aktiv“."""
+        liste = [copy.copy(k) for k in self._koenigin_datensaetze
+                 if not nur_aktive or k.status == "aktiv"]
+        liste.sort(key=lambda k: (k.koenigin or "").lower())
+        liste.sort(key=lambda k: k.jahr or "", reverse=True)
+        return liste
+
+    def koenigin_laden(self, koenigin_id: int) -> Koenigin:
+        return copy.copy(self._koenigin_finden(koenigin_id))
+
+    def koenigin_anlegen(self, werte: dict) -> int:
+        """Neue Königin; die id kommt aus der Sequenz (koenigin_seq)."""
+        self._koenigin_pruefen(werte, neu=True)
+        self._koenigin_seq += 1
+        koenigin = Koenigin(id=self._koenigin_seq,
+                            **{f: werte.get(f) for f in KOENIGIN_FELDER})
+        self._koenigin_datensaetze.append(koenigin)
+        return koenigin.id
+
+    def koenigin_aendern(self, koenigin_id: int, werte: dict) -> None:
+        """Königin ändern. Der Name bleibt unverändert (siehe ``_koenigin_felder``)."""
+        self._koenigin_pruefen(werte, neu=False)
+        koenigin = self._koenigin_finden(koenigin_id)
+        for name in self._koenigin_felder(werte):
+            setattr(koenigin, name, werte[name])
+
+    @staticmethod
+    def _koenigin_felder(werte: dict) -> list[str]:
+        # Der Name steht in volk.koenigin („Zugeordnete Königin“). Eine
+        # Umbenennung würde diese Zuordnung stillschweigend lösen – deshalb
+        # ist der Name nach Anlage gesperrt (wie der Volksname); Umbenennen
+        # nur bewusst über Navicat.
+        return [f for f in KOENIGIN_FELDER if f != "koenigin" and f in werte]
+
+    def _koenigin_pruefen(self, werte: dict, neu: bool) -> None:
+        if neu and not werte.get("koenigin"):
+            # Ohne Namen ließe sich die Königin keinem Volk zuordnen.
+            raise SpeicherFehler("Bitte einen Namen für die Königin angeben.")
+        jahr = werte.get("jahr")
+        if jahr is not None and not (len(jahr) == 4 and jahr.isdigit()):
+            raise SpeicherFehler("Das Jahr bitte vierstellig angeben, z. B. 2026.")
+
+    def _koenigin_finden(self, koenigin_id: int) -> Koenigin:
+        for k in self._koenigin_datensaetze:
+            if k.id == koenigin_id:
+                return k
+        raise SpeicherFehler(f"Königin mit id {koenigin_id} nicht gefunden.")
+
+    # ------------------------------------------------------------------
+    # Modul „Zucht“: Zuchtserien (Tabelle zuchtserie)
+    # ------------------------------------------------------------------
+    def zuchtserien_liste(self) -> list[Zuchtserie]:
+        """Alle Zuchtserien, neueste zuerst (bei gleichem Datum höhere id zuerst)."""
+        liste = [copy.copy(z) for z in self._zuchtserien]
+        liste.sort(key=lambda z: (z.datum is not None, z.datum or date.min, z.id or 0),
+                   reverse=True)
+        return liste
+
+    def zuchtserie_laden(self, serie_id: int) -> Zuchtserie:
+        return copy.copy(self._zuchtserie_finden(serie_id))
+
+    def zuchtserie_anlegen(self, werte: dict) -> int:
+        """Neue Zuchtserie; die id kommt aus der Sequenz (zuchtserie_seq).
+
+        PostgreSQL: Verschulen und Schlupf setzt der Trigger
+        ``trg_setze_zucht_daten``. Die Arbeitskopie rechnet dafür mit
+        ``regeln.zuchttermine`` nach.
+        """
+        self._zuchtserie_pruefen(werte, neu=True)
+        self._zuchtserie_seq += 1
+        serie = Zuchtserie(id=self._zuchtserie_seq,
+                           **{f: werte.get(f) for f in ZUCHTSERIE_FELDER})
+        serie.verschulen, serie.schlupf = zuchttermine(serie.datum, serie.rasse)
+        self._zuchtserien.append(serie)
+        return serie.id
+
+    def zuchtserie_aendern(self, serie_id: int, werte: dict) -> None:
+        """Zuchtserie ändern; Verschulen und Schlupf werden neu berechnet.
+
+        Wie in der Datenbank: Der Trigger rechnet bei JEDEM Speichern neu,
+        auch wenn Datum und Rasse unverändert bleiben.
+        """
+        self._zuchtserie_pruefen(werte, neu=False)
+        serie = self._zuchtserie_finden(serie_id)
+        for name in ZUCHTSERIE_FELDER:
+            if name in werte:
+                setattr(serie, name, werte[name])
+        serie.verschulen, serie.schlupf = zuchttermine(serie.datum, serie.rasse)
+
+    def _zuchtserie_pruefen(self, werte: dict, neu: bool) -> None:
+        if (neu or "zuchtserie" in werte) and not werte.get("zuchtserie"):
+            raise SpeicherFehler("Bitte eine Bezeichnung für die Zuchtserie angeben.")
+        if (neu or "datum" in werte) and werte.get("datum") is None:
+            # Ohne Datum kann die Datenbank Verschulen und Schlupf nicht berechnen.
+            raise SpeicherFehler("Bitte ein Datum angeben.")
+
+    def _zuchtserie_finden(self, serie_id: int) -> Zuchtserie:
+        for z in self._zuchtserien:
+            if z.id == serie_id:
+                return z
+        raise SpeicherFehler(f"Zuchtserie mit id {serie_id} nicht gefunden.")
+
+    # ------------------------------------------------------------------
+    # Auswahllisten für das Modul „Zucht“
+    # ------------------------------------------------------------------
+    def zuechter_kuerzel(self) -> list[str]:
+        # Aus der Datenbank: Tabelle zuechter, Spalte kuerzel.
+        return list(self._zuechter)
+
+    def paarungsarten(self) -> list[str]:
+        # Aus der Datenbank: Tabelle paarung, Spalte art (ohne Füll-Leerzeichen).
+        return list(self._paarungsarten)
+
+    def rassen(self) -> list[str]:
+        # Keine eigene Tabelle: vorhandene Werte aus koenigin und zuchtserie.
+        return sorted({k.rasse for k in self._koenigin_datensaetze if k.rasse}
+                      | {z.rasse for z in self._zuchtserien if z.rasse})
+
+    def zeichnungen(self) -> list[str]:
+        # Keine eigene Tabelle: vorhandene Farben aus koenigin.zeichnung.
+        return sorted({k.zeichnung for k in self._koenigin_datensaetze if k.zeichnung})
+
+    def koenigin_status(self) -> list[str]:
+        vorhandene = {k.status for k in self._koenigin_datensaetze if k.status}
+        return KOENIGIN_STATUS + sorted(vorhandene - set(KOENIGIN_STATUS))
+
+    # ------------------------------------------------------------------
+    # Modul „Ernte & Abfüllen“
+    # ------------------------------------------------------------------
+    @staticmethod
+    def _neueste_zuerst(liste: list) -> list:
+        # Neueste zuerst; bei gleichem Datum gilt die höhere id als neuer.
+        return sorted(liste, key=lambda d: (d.datum is not None, d.datum or date.min,
+                                            d.id or 0), reverse=True)
+
+    def ernten_liste(self) -> list[Ernte]:
+        return self._neueste_zuerst([copy.copy(e) for e in self._ernten])
+
+    def ernte_laden(self, ernte_id: int) -> Ernte:
+        return copy.copy(self._finden(self._ernten, ernte_id, "Ernte"))
+
+    def ernte_anlegen(self, werte: dict) -> int:
+        """Neue Ernte; die id kommt aus der Sequenz (ernte_seq)."""
+        self._datum_pruefen(werte, neu=True)
+        self._ernte_id += 1
+        ernte = Ernte(id=self._ernte_id, **{f: werte.get(f) for f in ERNTE_FELDER})
+        self._ernten.append(ernte)
+        return ernte.id
+
+    def ernte_aendern(self, ernte_id: int, werte: dict) -> None:
+        self._datum_pruefen(werte, neu=False)
+        ernte = self._finden(self._ernten, ernte_id, "Ernte")
+        for name in ERNTE_FELDER:
+            if name in werte:
+                setattr(ernte, name, werte[name])
+
+    def abfuellungen_liste(self) -> list[Abfuellung]:
+        return self._neueste_zuerst([copy.copy(a) for a in self._abfuellungen])
+
+    def abfuellung_laden(self, abfuellung_id: int) -> Abfuellung:
+        return copy.copy(self._finden(self._abfuellungen, abfuellung_id, "Abfüllung"))
+
+    def abfuellung_anlegen(self, werte: dict) -> int:
+        """Neue Abfüllung; die id kommt aus der Sequenz (abfuellung_seq)."""
+        self._datum_pruefen(werte, neu=True)
+        self._abfuellung_seq += 1
+        abfuellung = Abfuellung(id=self._abfuellung_seq,
+                                **{f: werte.get(f) for f in ABFUELLUNG_FELDER})
+        self._abfuellungen.append(abfuellung)
+        return abfuellung.id
+
+    def abfuellung_aendern(self, abfuellung_id: int, werte: dict) -> None:
+        self._datum_pruefen(werte, neu=False)
+        abfuellung = self._finden(self._abfuellungen, abfuellung_id, "Abfüllung")
+        for name in ABFUELLUNG_FELDER:
+            if name in werte:
+                setattr(abfuellung, name, werte[name])
+
+    @staticmethod
+    def _datum_pruefen(werte: dict, neu: bool) -> None:
+        # Wie bei den Einträgen: Datum ist Pflicht (Vorgabe heute).
+        if (neu or "datum" in werte) and werte.get("datum") is None:
+            raise SpeicherFehler("Bitte ein Datum angeben.")
+
+    @staticmethod
+    def _finden(liste: list, datensatz_id: int, name: str):
+        for d in liste:
+            if d.id == datensatz_id:
+                return d
+        raise SpeicherFehler(f"{name} mit id {datensatz_id} nicht gefunden.")
+
+    # Auswahllisten: Die Tabelle honigsorte ist in „biene“ leer und die beiden
+    # Tabellen benennen die Sorten verschieden („Früh“ / „Frühtracht“). Deshalb
+    # Tabelle honigsorte plus die vorhandenen Werte, getrennt je Tabelle.
+    def ernte_honigsorten(self) -> list[str]:
+        return sorted(set(self._honigsorten)
+                      | {e.honigsorte for e in self._ernten if e.honigsorte})
+
+    def abfuellung_honigsorten(self) -> list[str]:
+        return sorted(set(self._honigsorten)
+                      | {a.honigsorte for a in self._abfuellungen if a.honigsorte})
+
+    def ernte_einheiten(self) -> list[str]:
+        # Tabelle mengeneinheit plus vorhandene Werte aus ernte.einheit.
+        return sorted(set(self._mengeneinheiten)
+                      | {e.einheit for e in self._ernten if e.einheit})
+
+    def honigbehaelter(self) -> list[str]:
+        # Tabelle behaelter plus vorhandene Werte (z. B. „Glas 250 g“ fehlt dort).
+        return sorted(set(self._behaelter)
+                      | {a.honigbehaelter for a in self._abfuellungen if a.honigbehaelter})

@@ -1,13 +1,15 @@
 # Fortschritt – Bienen-App
 
-Stand: 4. Dezember 2026, nach Konsolidierung und erneuter vollständiger Prüfung (46 Tests, Datenbanken lesend geprüft).
+Stand: 12. Dezember 2026, Module „Zucht & Königinnen“ und „Ernte & Abfüllen“ ergänzt, Konzentration in Prozent; vollständige Prüfung mit 80 Tests (Datenbanktests lesend gegen `biene`, schreibend nur gegen `biene_app_test`).
 Anforderungen: `bienen_app_entwurf.md`. Bedienung: `README.md`.
 Frühere Berichte unverändert archiviert in `ENTWICKLUNGSVERLAUF.md`.
 
 ## Aktueller Funktionsumfang
 
 - Lokale PySide6-Anwendung mit Modulauswahl, Menü „Module“ und parallel geöffneten Modulreitern. Je Modul höchstens ein Reiter; Modulauswahl bleibt offen. Auswahl und Sitzungsdaten bleiben beim Schließen und Wiederöffnen eines Modulreiters erhalten.
-- „Völker & Durchsichten“ ist implementiert. „Zucht“ ist nur ein deaktivierter Platzhalter. Keine Online-Verwaltung oder Diktateingabe.
+- „Völker & Durchsichten“, „Zucht & Königinnen“ und „Ernte & Abfüllen“ sind implementiert. Keine Online-Verwaltung oder Diktateingabe.
+- **Zucht & Königinnen** (seit 12. Dezember 2026, Entwurf Abschnitt 14): Unterseiten Zuchtserien und Königinnen; anzeigen, anlegen, bearbeiten, kein Löschen. Verschulen/Schlupf berechnet die Datenbank (Trigger) und die App übernimmt sie; Schaltfläche „Berechnen“ zeigt Käfigen, Zellen umsetzen und Schlupf nach dem Umlarven (Buckfast +5/+10/+11, Carnica +5/+11/+12 Tage, nach dem Rust-Programm des Nutzers) und schreibt sie in die Notiz; Warnhinweis, wenn alte gespeicherte Termine beim Speichern ersetzt würden. Name der Königin nach Anlage gesperrt. Königinnen-Liste mit Filter „Nur aktive“. Menü Strg/⌘+2.
+- **Ernte & Abfüllen** (seit 12. Dezember 2026, Entwurf Abschnitt 15): Unterseiten Ernte und Abfüllung; anzeigen, anlegen, bearbeiten, kein Löschen. `ernte`-ids aus der neuen Sequenz `ernte_seq` (12. Dezember 2026 angelegt, Entwurf Abschnitt 15). char(n)-Werte ohne Füll-Leerzeichen. Menü Strg/⌘+3.
 - Übersicht aktiver Völker beider Stände, getrennte letzte Werte und Quelldaten für Sanftmut/Volksstärke, letzte reguläre Durchsicht und Königin.
 - Zuordnung wiederverwendeter Volksnamen über Name und Belegungszeitraum; fehlende Datumsangaben werden nicht geraten.
 - Durchsicht, Behandlung und Fütterung anlegen und bearbeiten; optionale Angaben, drei Zustände für Ja/Nein-Felder, gezielte Bewertungsübernahme und eingeklappte Arzneimittelangaben.
@@ -21,22 +23,25 @@ Frühere Berichte unverändert archiviert in `ENTWICKLUNGSVERLAUF.md`.
 - Jede Speicherung verwendet eine eigene Transaktion; Änderungen mit `UPDATE ONLY` und Prüfung auf genau einen Datensatz. Die Arbeitskopie wird erst nach erfolgreichem Commit angepasst.
 - Neue IDs werden mit `nextval` auf freie Verwendung in der Tabellenfamilie geprüft. Dabei erhöht sich der Sequenzzähler; das gilt auch bei späterem Rollback. Keine Schemaänderung oder Änderung der Sequenzdefinition.
 - `--nur-lesen`: echte Daten laden, Änderungen nur in der Arbeitskopie. `--beispieldaten`: erfundene Daten. Beide verlieren Änderungen beim Beenden. Bei Ladefehlern erfolgt ein gekennzeichneter Rückfall auf Beispieldaten.
-- Auswahlquellen im Code: `koenigin.koenigin`, `mengeneinheit.mengeneinheit`, `stand.kuerzel`.
+- Auswahlquellen im Code: `koenigin.koenigin`, `mengeneinheit.mengeneinheit`, `stand.kuerzel`, `zuechter.kuerzel`, `paarung.art` (ohne Füll-Leerzeichen).
+- Geschrieben wird in `volk`, `durchsicht`, `behandlung`, `fuetterung`, `koenigin`, `zuchtserie`, `ernte`, `abfuellung`. Auswahlquellen zusätzlich `honigsorte` (leer), `behaelter`. Freie ids auch für `koenigin_seq`/`zuchtserie_seq`, die ebenfalls hinter den größten ids liegen.
 - Vereinbarter Navicat-Ablauf: App vollständig beenden, Änderungen in Navicat abschließen, App neu starten. Kein gleichzeitiges Bearbeiten; zusätzliche Konfliktprüfung und manuelles Neuladen vorerst nicht erforderlich.
 - Schreibtests erlauben ausschließlich den expliziten Namen `biene_app_test`, geprüft mit dem psycopg-Verbindungsparser vor dem ersten Verbindungsversuch; auch URLs, Anführungszeichen und Python `-O` sind abgedeckt.
 
 ## Prüfstand und Beleglage
 
-Letzte vollständige Prüfung: 4. Dezember 2026, alle Testgruppen einzeln und gemeinsam ausgeführt (`unittest discover -s tests`), Datenbanken erreichbar.
+Letzte vollständige Prüfung: 12. Dezember 2026, alle Testgruppen einzeln und gemeinsam ausgeführt (`unittest discover -s tests`, 80 Tests, alle bestanden), Datenbanken erreichbar.
 
 | Bereich | Testdatei | Tests | Ergebnis der letzten Prüfung |
 |---|---|---|---|
 | Fachregeln | `test_regeln.py` | 17 | bestanden, ohne Datenbank |
-| Oberfläche (Masken, Übersicht, Menü, Reiter) | `test_oberflaeche.py` | 15 | bestanden, ohne Datenbank (Qt ohne Fenster) |
+| Oberfläche (Masken, Übersicht, Menü, Reiter) | `test_oberflaeche.py` | 16 | bestanden, ohne Datenbank (Qt ohne Fenster) |
+| Zucht & Königinnen (Termine, Berechnen, Arbeitskopie, Masken) | `test_zucht.py` | 19 | bestanden, ohne Datenbank |
+| Ernte & Abfüllen (Arbeitskopie, Masken, Menü) | `test_ernte.py` | 8 | bestanden, ohne Datenbank |
 | Schutz der Schreibtests | `test_schreibtest_schutz.py` | 5 | bestanden, ohne Datenbankzugriff |
-| Lesen aus PostgreSQL | `test_biene_lesen.py` | 4 | bestanden, nur lesend gegen `biene` |
-| Schreiben in Testkopie | `test_datenbank_schreiben.py` | 5 | bestanden, schreibend nur gegen `biene_app_test`, aufgeräumt |
-| **Gesamt** | | **46** | **alle bestanden** |
+| Lesen aus PostgreSQL | `test_biene_lesen.py` | 6 | bestanden, nur lesend gegen `biene` |
+| Schreiben in Testkopie | `test_datenbank_schreiben.py` | 9 | bestanden, schreibend nur gegen `biene_app_test`, aufgeräumt (49 Königinnen, 16 Zuchtserien, 36 Ernten, 25 Abfüllungen danach) |
+| **Gesamt** | | **80** | **alle bestanden** |
 
 | Prüfpunkt (4. Dezember 2026) | Befund |
 |---|---|
@@ -46,6 +51,13 @@ Letzte vollständige Prüfung: 4. Dezember 2026, alle Testgruppen einzeln und ge
 | Sequenzen in `biene` | `volk_seq` 21 (größte id 27), `durchsicht_seq` 538 (= größte id); die App vergibt freie ids |
 | Sicherung `sicherungen/biene_vor_schreibzugriff_2026-12-04.dump` | vorhanden, 41 MB, Inhaltsverzeichnis lesbar, 31 Tabellen mit Daten; Wiederherstellung selbst nicht ausprobiert |
 | Craft Anything und Projektordner | Code und `FORTSCHRITT.md`/`README.md` abgeglichen, gleicher Stand |
+| Sicherung `sicherungen/biene_vor_zucht_2026-12-12.dump` (12. Dezember 2026) | vor dem Modul „Zucht & Königinnen“ angelegt, 41 MB, 31 Tabellen mit Daten; Wiederherstellung nicht ausprobiert |
+| `biene` am 12. Dezember 2026 (nur lesend) | 9 Völker, 398 Einträge, 49 Königinnen, 16 Zuchtserien. Der Eintrag id 538 vom 04.12.2026 (Volk 11) ist nicht mehr vorhanden – zwischen 4. und 11. Dezember außerhalb der App entfernt (App hat kein Löschen; vermutlich Navicat) |
+| Sequenzen Zucht (12. Dezember 2026) | `koenigin_seq` 23 (größte id 68), `zuchtserie_seq` 9 (größte id 18) |
+| Sicherung `sicherungen/biene_vor_ernte_2026-12-12.dump` | vor dem Modul „Ernte & Abfüllen“ angelegt, 31 Tabellen mit Daten |
+| `biene`, Ernte & Abfüllen (nur lesend) | 36 Ernten (ids 1–45 mit Lücken; seit 12. Dezember 2026 Sequenz `ernte_seq`, Stand 45), 25 Abfüllungen; `abfuellung_seq` 1 (größte id 25); Tabelle `honigsorte` leer; „Glas 250 g“ fehlt in `behaelter` |
+| Oberfläche Ernte & Abfüllen | Listen und Maske mit echten Daten (nur lesend) gerendert und betrachtet |
+| Oberfläche Zucht | Liste, Masken und Warnhinweis mit echten Daten (nur lesend) gerendert und betrachtet |
 
 Die Ansichten (Übersicht, Masken, Menü und Reiter) wurden gerendert und betrachtet. Das Aufklappen der Arzneimittelangaben ist bislang nur manuell/optisch geprüft.
 
@@ -64,18 +76,29 @@ Alle Schritte sind für den 4. Dezember 2026 dokumentiert; genaue Uhrzeiten oder
 9. Testzielprüfung korrigiert, 5 Regressionstests ergänzt; 37 lokale Tests erfolgreich, 9 Datenbanktests nicht erneut ausgeführt.
 10. Dokumentation konsolidiert: aktueller Stand, Prüfbelege und offene Fragen getrennt; frühere Berichte vollständig archiviert. Kein Anwendungscode geändert.
 11. Markdown-Tabellen aktualisiert (Entwurf Abschnitte 2, 6, 7; README; dieses Dokument). Alle 46 Tests erneut ausgeführt und bestanden, Datenbankzähler, Sicherung und erstes reales Speichern lesend geprüft. Kein Anwendungscode geändert.
+12. Projektanalyse (Code und MD-Dateien). Veraltete Kommentare in `biene_lesen.py`, `datenzugriff.py` und `beispieldaten.py` zum Nur-Lese-Betrieb und zu „offenen“ Auswahlspalten berichtigt.
+13. 12. Dezember 2026: Modul „Zucht & Königinnen“ (Auftrag des Nutzers; Umfang anzeigen/anlegen/bearbeiten vom Builder entschieden, Name der Schaltfläche vom Nutzer). Sicherung angelegt, Schema und Trigger lesend geprüft, 18 neue Tests; 64 Tests bestanden.
+14. Schaltfläche „Berechnen“ in der Maske Zuchtserie (Wunsch des Nutzers, Logik aus seinem Rust-Programm in Python übertragen); 4 neue Tests, 68 Tests bestanden.
+15. Modul „Ernte & Abfüllen“ (Wunsch des Nutzers). Sicherung angelegt, Tabellen lesend geprüft, Listenhilfen aus dem Zucht-Modul in eine gemeinsame Datei verschoben, 11 neue Tests; 79 Tests bestanden.
+16. Gleiche ids in Durchsicht/Behandlung vom Nutzer als zulässig bestätigt (Doku und Kommentar berichtigt). Konzentration als Prozent beschriftet und auf 0–100 begrenzt (Wassergehalt ebenso); 1 neuer Test, 80 Tests bestanden.
+17. Vom Nutzer geklärt: Konzentration in %, Wartezeit in Tagen zwischen Behandlung und Ernte (Maske „Wartezeit (Tage)“), einschließende Datumsgrenzen, Sequenzen nicht korrigieren. Nur Beschriftung, Kommentare und Doku geändert.
+18. Auf Vorschlag und mit ausdrücklicher Erlaubnis des Nutzers Sequenz `ernte_seq` angelegt (erste Strukturänderung an `biene`): Sicherung `biene_vor_ernte_seq_2026-12-12.dump`, zuerst in `biene_app_test` geprüft, dann in `biene`; Stand 45 = größte id, 36 Ernten unverändert. App nutzt `ernte_seq`, Sonderweg „größte id + 1“ entfernt. 80 Tests bestanden.
 
 ## Offene Fragen und bekannte Grenzen
 
-- Einheit/Bedeutung von Konzentration und Wartezeit klären.
-- Datumsgrenzen einer Belegung sind implementiert als `erstellt <= datum <= aufgeloest`; fachliche Bestätigung der einschließenden Grenzen steht noch aus.
+- Konzentration (12. Dezember 2026): Hinweis des Nutzers, dass organische Säuren in unterschiedlichen Konzentrationen verwendet werden. Die Spalte `behandlung.konzentration` (real) ist dafür vorhanden, bisher in keiner der 216 Behandlungen ausgefüllt. Maske jetzt „Konzentration (%)“, 0–100 – Prozent vom Nutzer bestätigt (12. Dezember 2026). Wartezeit = Tage zwischen Behandlung und Ernte (vom Nutzer bestätigt); Maske „Wartezeit (Tage)“.
+- Geklärt (Nutzer, 12. Dezember 2026): Datumsgrenzen einer Belegung `erstellt <= datum <= aufgeloest` – Einträge am Erstellungs- und am Auflösungstag gehören noch zum Volk (so implementiert).
 - Fenstergröße, Tastaturreihenfolge und Layout abschließend mit dem Nutzer abstimmen.
 - Datenbankrolle für eine spätere Weitergabe festlegen.
-- Datenbefunde klären (am 4. Dezember 2026 erneut lesend bestätigt): 65 gleiche ids in regulären Durchsichten und Behandlungen; 1 Volk mit Stand außerhalb von `stand` („DrdB“).
-- `volk_seq` (21) liegt weiter hinter der größten `volk.id` (27); `durchsicht_seq` hat die größte id erreicht. Korrektur von `volk_seq` in Navicat empfohlen, nicht durch die App.
+- Geklärt (Nutzer, 12. Dezember 2026): Die 65 gleichen ids in regulären Durchsichten und Behandlungen sind zulässig – `behandlung` erbt von `durchsicht`, jede Tabelle hat einen eigenen Primärschlüssel; eindeutig ist Tabelle + id (so arbeitet die App bereits). Neue Einträge erhalten weiterhin eine in der ganzen Familie freie id (umkehrbar).
+- Datenbefund weiter offen: 1 Volk mit Stand außerhalb von `stand` („DrdB“).
+- Geklärt (Nutzer, 12. Dezember 2026): Die Zähler (Sequenzen) sollen nur doppelte ids verhindern; zurückliegende Stände und Lücken (z. B. nach dem Löschen) sind egal und werden nicht korrigiert. Die App sucht beim Anlegen eine freie id.
 - Gleichzeitige externe Änderungen werden nicht erkannt. Das ist bei dem vereinbarten getrennten Navicat-Ablauf bewusst akzeptiert.
-- Ohne Versionsverwaltung lässt sich die Vollständigkeit jeder einzelnen Codeänderung rückwirkend nicht belegen.
+- Seit dem 4. Dezember 2026 gibt es eine Git-Versionsverwaltung (erster Commit). Für die Zeit davor lässt sich die Vollständigkeit einzelner Codeänderungen nicht belegen. Im Commit liegen auch Zwischendateien (`__pycache__`, `.DS_Store`); eine `.gitignore` fehlt.
+- Zucht – Datenbefunde (lesend, 12. Dezember 2026, nicht verändert): 4 doppelte Königinnennamen (z. B. „Schell F1“, „Eggert F0“); Königin „Schell Carnica  F1“ (doppeltes Leerzeichen, Volk 02) passt nicht genau zu `volk.koenigin` „Schell Carnica F1“; Rasse „Buckafst“ (Tippfehler) bei einer Königin; Zuchtserie „10“: Datum 23.06.2024, laut Notiz aber Start am 03.07.2024 – beim nächsten Speichern würde der Schlupf auf 04.07.2024 berechnet (Maske warnt).
+- Ernte & Abfüllen – offene Fragen: Sollen die Honigsorten vereinheitlicht und in der Tabelle `honigsorte` gepflegt werden (derzeit „Früh/Sommer“ bei Ernte, „Frühtracht/Sommertracht“ bei Abfüllung)? Ist der Wassergehalt in Prozent? Soll auch `schleuderung` (23 Datensätze) ins Modul?
+- Zucht – offene Fragen: Sollen `koenigin.volk` und `volk.koenigin` künftig abgeglichen werden? Bestätigung der vorläufigen Entscheidungen (Name gesperrt, Pflichtangaben) aus Entwurf Abschnitt 14.
 
 ## Nächster Schritt
 
-Bedienung der vorhandenen Version mit dem Nutzer abnehmen und die verbleibenden fachlichen Fragen klären. PostgreSQL-Anbindung und Auswahlquellen nicht erneut als offene Implementierungsaufgaben behandeln. Zucht und weitere Module erst nach eigenem Auftrag umsetzen. Vor Aussagen über aktuelle Datenbankfunktion oder Sicherungen die betreffenden Prüfungen gezielt erneut durchführen und deren Umfang dokumentieren.
+Bedienung der vorhandenen Version mit dem Nutzer abnehmen und die verbleibenden fachlichen Fragen klären. PostgreSQL-Anbindung und Auswahlquellen nicht erneut als offene Implementierungsaufgaben behandeln. Modul „Zucht & Königinnen“ mit dem Nutzer abnehmen. Weitere Module erst nach eigenem Auftrag umsetzen. Vor Aussagen über aktuelle Datenbankfunktion oder Sicherungen die betreffenden Prüfungen gezielt erneut durchführen und deren Umfang dokumentieren.

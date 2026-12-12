@@ -15,16 +15,21 @@ immer, womit gearbeitet wird.
 - Testkopie neu anlegen (liest `biene` nur):
   `createdb biene_app_test` und
   `pg_dump --no-owner --no-privileges biene | psql -q biene_app_test`
-- Sicherung vor der Freigabe: `sicherungen/biene_vor_schreibzugriff_2026-12-04.dump`
+- Sicherungen: `sicherungen/biene_vor_schreibzugriff_2026-12-04.dump` (vor der Freigabe),
+  `sicherungen/biene_vor_zucht_2026-12-12.dump` (vor dem Modul „Zucht & Königinnen“),
+  `sicherungen/biene_vor_ernte_2026-12-12.dump` (vor dem Modul „Ernte & Abfüllen“),
+  `sicherungen/biene_vor_ernte_seq_2026-12-12.dump` (vor dem Anlegen der Sequenz `ernte_seq`)
   (zurückspielen z. B. mit `pg_restore --clean -d biene <datei>` – nur bewusst!)
 
 Die Anwendung startet mit der Modulauswahl. **Völker & Durchsichten** öffnet
-die vorhandene Übersicht; **Modulauswahl** führt zurück. **Zucht** ist zunächst
-ein deaktivierter Platzhalter für später.
+die vorhandene Übersicht; **Zucht & Königinnen** öffnet Zuchtserien und
+Königinnen (anzeigen, anlegen, bearbeiten); **Ernte & Abfüllen** öffnet Ernten
+und Abfüllungen; **Modulauswahl** führt zurück.
 
 Über das Menü **Module** lassen sich die Module jederzeit aufrufen; sie
 öffnen sich als Reiter nebeneinander und bleiben parallel offen:
-Modulauswahl (Strg/⌘+0), Völker & Durchsichten (Strg/⌘+1), Modul schließen
+Modulauswahl (Strg/⌘+0), Völker & Durchsichten (Strg/⌘+1), Zucht & Königinnen
+(Strg/⌘+2), Ernte & Abfüllen (Strg/⌘+3), Modul schließen
 (Strg/⌘+W), Beenden. Auf macOS steht das Menü oben in der Bildschirm-Menüleiste.
 
 ## Start
@@ -47,25 +52,33 @@ Bildschirmfoto ohne Bedienung: `.venv/bin/python main.py --screenshot bild.png`
 | Datei | Inhalt – hier ändern, wenn … |
 |---|---|
 | `main.py` | Start, Protokoll (`bienen_app.log`), Bildschirmfoto-Option |
-| `bienen_app/modelle.py` | Feldlisten der Tabellen (`GEMEINSAME_FELDER`, `ZUSATZFELDER`, `VOLK_FELDER`) |
-| `bienen_app/regeln.py` | Fachliche Regeln: aktive Völker, Zuordnung zur Belegung, letzte Bewertung |
+| `bienen_app/modelle.py` | Feldlisten der Tabellen (`GEMEINSAME_FELDER`, `ZUSATZFELDER`, `VOLK_FELDER`, `KOENIGIN_FELDER`, `ZUCHTSERIE_FELDER`, `ERNTE_FELDER`, `ABFUELLUNG_FELDER`) |
+| `bienen_app/regeln.py` | Fachliche Regeln: aktive Völker, Zuordnung zur Belegung, letzte Bewertung, Zuchttermine (Kopie des Datenbank-Triggers) |
 | `bienen_app/biene_lesen.py` | Nur-Lese-Zugriff auf `biene` (SQL-Abfragen, Verbindung) |
 | `bienen_app/datenbank_schreiben.py` | Speichern in die Datenbank: Transaktionen, UPDATE ONLY, freie id |
 | `bienen_app/datenzugriff.py` | Arbeitskopie und Beispieldaten, Auswahllisten; Basis der PostgreSQL-Datenquelle |
 | `bienen_app/beispieldaten.py` | Erfundene Beispieldaten inkl. Sonderfälle |
 | `bienen_app/oberflaeche/hauptfenster.py` | Modulauswahl, Menü „Module“, Reiter für parallel geöffnete Module (neues Modul hier eintragen) |
+| `bienen_app/oberflaeche/zucht.py` | Modul „Zucht & Königinnen“: Listen Zuchtserien und Königinnen |
+| `bienen_app/oberflaeche/zuchtserie_maske.py` | Maske Zuchtserie mit „Berechnen“ (Tage je Rasse in `regeln.zuchtplan`; Verschulen/Schlupf speichert die Datenbank) |
+| `bienen_app/oberflaeche/koenigin_maske.py` | Maske Königin |
+| `bienen_app/oberflaeche/ernte.py` | Modul „Ernte & Abfüllen“: Listen Ernte und Abfüllung |
+| `bienen_app/oberflaeche/ernte_masken.py` | Masken Ernte und Abfüllung |
+| `bienen_app/oberflaeche/listenhilfen.py` | Gemeinsame Hilfen für die Listen der Module |
 | `bienen_app/oberflaeche/voelkeruebersicht.py` | Völkerübersicht und Schaltflächen |
 | `bienen_app/oberflaeche/eintrag_maske.py` | Maske Durchsicht/Behandlung/Fütterung (Felder, Beschriftungen) |
 | `bienen_app/oberflaeche/volk_maske.py` | Maske Volk anlegen/bearbeiten |
 | `bienen_app/oberflaeche/eintraege_liste.py` | Eintragsliste eines Volkes |
-| `bienen_app/oberflaeche/eingabefelder.py` | Felder für Ja/Nein/nicht geprüft, Bewertung 1–5, Auswahl, Zahlen, Datum |
+| `bienen_app/oberflaeche/eingabefelder.py` | Felder für Ja/Nein/nicht geprüft, Bewertung 1–5, Auswahl, Zahlen, Jahr, Datum |
 | `tests/test_regeln.py` | Fachregeln und Speichern in der Arbeitskopie (ohne Datenbank) |
 | `tests/test_oberflaeche.py` | Masken, Übersicht, Menü „Module“ und Reiter (ohne Datenbank) |
+| `tests/test_ernte.py` | Modul „Ernte & Abfüllen“: Arbeitskopie, Masken, Menü (ohne Datenbank) |
+| `tests/test_zucht.py` | Modul „Zucht & Königinnen“: Zuchttermine, Arbeitskopie, Masken (ohne Datenbank) |
 | `tests/schreibtest_schutz.py` | Prüft, dass Schreibtests nur `biene_app_test` verwenden |
 | `tests/test_schreibtest_schutz.py` | Tests dieser Schutzprüfung (ohne Datenbank) |
 | `tests/test_biene_lesen.py` | Lesen aus `biene` (nur lesend; übersprungen, wenn nicht erreichbar) |
-| `tests/test_datenbank_schreiben.py` | Speichern in der Testkopie `biene_app_test` (räumt auf) |
-| `sicherungen/` | Sicherung von `biene` vor der Schreibfreigabe (nur im Projektordner, nicht im Code) |
+| `tests/test_datenbank_schreiben.py` | Speichern in der Testkopie `biene_app_test`, auch Königin, Zuchtserie, Ernte und Abfüllung (räumt auf) |
+| `sicherungen/` | Sicherungen von `biene` (nur im Projektordner, nicht im Code) |
 | `bienen_app_entwurf.md` · `FORTSCHRITT.md` · `ENTWICKLUNGSVERLAUF.md` | Anforderungen · aktueller Stand und Prüfbelege · archivierter Verlauf |
 
 Ein neues Feld: in `modelle.py` in die Feldliste eintragen und in
@@ -102,4 +115,4 @@ Die Schutzprüfung lässt sich ohne Datenbankzugriff testen:
 - `FORTSCHRITT.md`: aktueller Stand, offene Punkte und Prüfbelege.
 - `ENTWICKLUNGSVERLAUF.md`: archivierte frühere Berichte, keine aktuellen Arbeitsanweisungen.
 
-46 Testmethoden sind vorhanden; bei der letzten Prüfung am 4. Dezember 2026 wurden alle 46 erfolgreich ausgeführt, einschließlich der 9 Datenbanktests (Einzelheiten in `FORTSCHRITT.md`). Die allgemeine Testanweisung oben umfasst auch Datenbanktests, soweit die jeweiligen Datenbanken erreichbar sind.
+80 Testmethoden sind vorhanden; bei der letzten Prüfung am 12. Dezember 2026 wurden alle 80 erfolgreich ausgeführt, einschließlich der 15 Datenbanktests (Einzelheiten in `FORTSCHRITT.md`). Die allgemeine Testanweisung oben umfasst auch Datenbanktests, soweit die jeweiligen Datenbanken erreichbar sind.

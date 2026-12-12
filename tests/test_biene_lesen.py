@@ -35,10 +35,31 @@ class BieneLesenTests(unittest.TestCase):
         self.assertLessEqual(arten, {DURCHSICHT, BEHANDLUNG, FUETTERUNG})
         self.assertIn("nur lesend", BESTAND.beschreibung)
 
+    def test_zucht_daten_gelesen(self) -> None:
+        self.assertTrue(BESTAND.koenigin_datensaetze)
+        self.assertTrue(BESTAND.zuchtserien)
+        self.assertTrue(BESTAND.zuechter)
+        self.assertTrue(BESTAND.paarungsarten)
+        # char(30)-Füllzeichen entfernt, damit Werte zur Auswahlliste passen.
+        for k in BESTAND.koenigin_datensaetze:
+            if k.art_paarung is not None:
+                self.assertEqual(k.art_paarung, k.art_paarung.rstrip())
+        self.assertEqual(BESTAND.paarungsarten, [a.rstrip() for a in BESTAND.paarungsarten])
+
+    def test_ernte_und_abfuellung_gelesen_ohne_fuellzeichen(self) -> None:
+        self.assertTrue(BESTAND.ernten)
+        self.assertTrue(BESTAND.abfuellungen)
+        self.assertTrue(BESTAND.behaelter)
+        for e in BESTAND.ernten:
+            for wert in (e.volk, e.honigsorte, e.einheit):
+                self.assertTrue(wert is None or wert == wert.rstrip())
+        for a in BESTAND.abfuellungen:
+            self.assertTrue(a.charge is None or a.charge == a.charge.rstrip())
+
     def test_kein_eintrag_doppelt(self) -> None:
         # Vererbung: Dank ``ONLY durchsicht`` erscheint kein Datensatz einer
         # Kindtabelle ein zweites Mal. Eindeutig ist nur Tabelle + id: In
-        # ``biene`` gibt es historische Fälle, in denen dieselbe id in
+        # ``biene`` gibt es (zulässige) Fälle, in denen dieselbe id in
         # durchsicht und behandlung als getrennte Datensätze vorkommt.
         schluessel = [(e.art, e.id) for e in BESTAND.eintraege]
         self.assertEqual(len(schluessel), len(set(schluessel)))

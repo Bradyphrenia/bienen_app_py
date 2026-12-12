@@ -8,8 +8,8 @@ from __future__ import annotations
 
 from datetime import date
 
-from PySide6.QtCore import QDate, QLocale
-from PySide6.QtGui import QDoubleValidator, QIntValidator
+from PySide6.QtCore import QDate, QLocale, QRegularExpression
+from PySide6.QtGui import QDoubleValidator, QIntValidator, QRegularExpressionValidator
 from PySide6.QtWidgets import (QCheckBox, QComboBox, QDateEdit, QHBoxLayout,
                                QLineEdit, QWidget)
 
@@ -136,8 +136,39 @@ class GanzzahlFeld(QLineEdit):
         self.setText("" if wert is None else str(wert))
 
 
+class JahrFeld(QLineEdit):
+    """Jahr als vierstelliger Text oder leer (``koenigin.jahr`` ist varchar(4)).
+
+    Ein gespeicherter Altwert in anderer Form bleibt unverändert erhalten,
+    solange er nicht angefasst wird.
+    """
+
+    def __init__(self) -> None:
+        super().__init__()
+        self.setValidator(QRegularExpressionValidator(QRegularExpression(r"\d{0,4}"), self))
+        self.setPlaceholderText("leer")
+        self.setMaximumWidth(80)
+        self._original = None
+
+    def wert(self) -> str | None:
+        text = self.text().strip()
+        if self._original is not None and text == self._original:
+            return self._original
+        if not text:
+            return None
+        if len(text) != 4 or not text.isdigit():
+            raise EingabeFehler("Das Jahr bitte vierstellig angeben, z. B. 2026.")
+        return text
+
+    def setze_wert(self, wert: str | None) -> None:
+        self._original = wert
+        self.setText(wert or "")
+
+
 class KommazahlFeld(QLineEdit):
-    """Kommazahl oder leer (für die Konzentration).
+    """Kommazahl oder leer (z. B. Konzentration oder Wassergehalt in Prozent).
+
+    ``maximum`` begrenzt die Eingabe, z. B. 100 für Prozentangaben.
 
     Bestehende Werte beim Bearbeiten erhalten: Wird der Text nicht
     angefasst, wird der ursprüngliche Wert unverändert zurückgegeben, damit
@@ -145,9 +176,11 @@ class KommazahlFeld(QLineEdit):
     noch nicht festgelegt.
     """
 
-    def __init__(self) -> None:
+    def __init__(self, maximum: float = 1e9, bezeichnung: str = "Zahl") -> None:
         super().__init__()
-        validator = QDoubleValidator(0.0, 1e9, 6, self)
+        self._maximum = maximum
+        self._bezeichnung = bezeichnung
+        validator = QDoubleValidator(0.0, maximum, 6, self)
         validator.setNotation(QDoubleValidator.StandardNotation)
         # Anzeige und Eingabe verwenden dieselbe deutsche Dezimalschreibweise.
         locale = QLocale(QLocale.German, QLocale.Germany)
@@ -165,11 +198,12 @@ class KommazahlFeld(QLineEdit):
         if not text:
             return None
         if not self.hasAcceptableInput():
-            raise EingabeFehler("Bitte eine gültige Konzentration zwischen 0 und "
-                                "1000000000 mit höchstens sechs Nachkommastellen eingeben.")
+            raise EingabeFehler(
+                f"Bitte als {self._bezeichnung} eine Zahl zwischen 0 und "
+                f"{self._maximum:.0f} mit höchstens sechs Nachkommastellen eingeben.")
         wert, gueltig = self.validator().locale().toDouble(text)
         if not gueltig:
-            raise EingabeFehler("Bitte eine gültige Konzentration eingeben.")
+            raise EingabeFehler(f"Bitte als {self._bezeichnung} eine gültige Zahl eingeben.")
         return wert
 
     def setze_wert(self, wert: float | None) -> None:

@@ -1,17 +1,19 @@
 # Bienen-App – Entwicklungsgrundlage
 
-Stand: 4. Dezember 2026. Konsolidierte Anforderungen für die inzwischen implementierte erste Desktop-Version. Die ursprüngliche Datenbankaufnahme war ausschließlich lesend; inzwischen ist Speichern aus den Masken gemäß der in Abschnitt 12 dokumentierten Freigabe implementiert. Aktueller Umsetzungs- und Prüfstand: `FORTSCHRITT.md`; frühere Berichte: `ENTWICKLUNGSVERLAUF.md`.
+Stand: 12. Dezember 2026. Konsolidierte Anforderungen für die inzwischen implementierte erste Desktop-Version; Module „Zucht & Königinnen“ (Abschnitt 14) und „Ernte & Abfüllen“ (Abschnitt 15) ergänzt. Die ursprüngliche Datenbankaufnahme war ausschließlich lesend; inzwischen ist Speichern aus den Masken gemäß der in Abschnitt 12 dokumentierten Freigabe implementiert. Aktueller Umsetzungs- und Prüfstand: `FORTSCHRITT.md`; frühere Berichte: `ENTWICKLUNGSVERLAUF.md`.
 
 ## 1. Ziel und Rahmen
 
 - Persönliche Anwendung für die eigene Imkerei, keine Verwaltung fremder Bestände.
 - Erste Version: Völker/Beuten verwalten sowie Durchsichten, Behandlungen und Fütterungen erfassen und korrigieren.
+- Modul „Zucht & Königinnen“ (beauftragt am 12. Dezember 2026): Zuchtserien und Königinnen anzeigen, anlegen und bearbeiten (Abschnitt 14).
+- Modul „Ernte & Abfüllen“ (beauftragt am 12. Dezember 2026): Ernten und Abfüllungen anzeigen, anlegen und bearbeiten (Abschnitt 15).
 - Desktop-Anwendung für Maus und Tastatur, vorgesehen mit PySide6. Keine mobile Oberfläche erforderlich.
 - Üblicherweise etwa acht aktive Völker an zwei Ständen.
 - Keine eigene Benutzerverwaltung.
 - Optionale Diktateingabe als spätere Erweiterung, nicht Bestandteil der ersten Version.
 - Eine spätere Weitergabe der Anwendung soll möglich bleiben.
-- Bestehende Datenbank weiterverwenden. Speichern aus den Masken ist gemäß Abschnitt 12 vorgesehen. Schemaänderungen, Migrationen und Löschen bleiben ausgeschlossen.
+- Bestehende Datenbank weiterverwenden. Speichern aus den Masken ist gemäß Abschnitt 12 vorgesehen. Schemaänderungen, Migrationen und Löschen bleiben ausgeschlossen. Einzige Ausnahme, vom Nutzer ausdrücklich erlaubt („Anlegen einer Sequenz für Ernte erlaubt“, 12. Dezember 2026): Sequenz `ernte_seq` für `ernte.id` (Abschnitt 15).
 
 ## 2. Bestehende Datenbank
 
@@ -23,26 +25,26 @@ Alle 31 ermittelten Benutzertabellen liegen im Schema `public`. Es wurden keine 
 
 | Tabelle | Einordnung für das Frontend (Stand 4. Dezember 2026) | Erbt von |
 |---|---|---|
-| abfuellung | Späterer Umfang offen | — |
+| abfuellung | Modul **Ernte & Abfüllen**, Unterseite Abfüllung; lesen und speichern (anlegen, bearbeiten; kein Löschen) | — |
 | adresse | Späterer Umfang offen | — |
 | arbeiten | Späterer Umfang offen | — |
-| behaelter | Späterer Umfang offen | — |
+| behaelter | Auswahlquelle „Behälter“ im Modul Ernte & Abfüllen (Spalte `honigbehaelter`); nur lesen | — |
 | behandlung | Erste Version – Maske **Behandlung**; lesen und speichern | durchsicht |
 | bilder | Späterer Umfang offen | — |
 | durchsicht | Erste Version – Maske **Durchsicht**; reguläre Durchsichten über `ONLY`; lesen und speichern | — |
 | ereignisse | Späterer Umfang offen | — |
-| ernte | Späterer Umfang offen | — |
+| ernte | Modul **Ernte & Abfüllen**, Unterseite Ernte; lesen und speichern (anlegen, bearbeiten; kein Löschen). Keine Sequenz | — |
 | fuetterung | Erste Version – Maske **Fütterung**; lesen und speichern | durchsicht |
 | gewichte | Späterer Umfang offen | — |
 | harvests | Inaktiv, ausgeschlossen | — |
 | hives | Inaktiv, ausgeschlossen | — |
-| honigsorte | Späterer Umfang offen | — |
+| honigsorte | Auswahlquelle „Honigsorte“ im Modul Ernte & Abfüllen; nur lesen (derzeit leer) | — |
 | inspections | Inaktiv, ausgeschlossen | — |
-| koenigin | Auswahlquelle „Zugeordnete Königin“ (Spalte `koenigin`); nur lesen, Neuanlage über Navicat | — |
+| koenigin | Modul **Zucht & Königinnen**, Unterseite Königinnen; lesen und speichern (anlegen, bearbeiten; kein Löschen). Zugleich Auswahlquelle „Zugeordnete Königin“ (Spalte `koenigin`) | — |
 | kontakt | Späterer Umfang offen | — |
 | landesverband | Späterer Umfang offen | kontakt, adresse |
 | mengeneinheit | Auswahlquelle „Mengeneinheit“ (Spalte `mengeneinheit`); nur lesen | — |
-| paarung | Späterer Umfang offen | — |
+| paarung | Auswahlquelle „Art der Paarung“ im Modul Zucht & Königinnen (Spalte `art`); nur lesen | — |
 | queens | Inaktiv, ausgeschlossen | — |
 | schleuderung | Späterer Umfang offen | — |
 | sensor_temp | Inaktiv, ausgeschlossen | — |
@@ -52,10 +54,10 @@ Alle 31 ermittelten Benutzertabellen liegen im Schema `public`. Es wurden keine 
 | volk | Völkerübersicht und Volkmaske; lesen und speichern (anlegen, bearbeiten, auflösen; kein Löschen) | — |
 | wetter | Späterer Umfang offen | — |
 | yards | Inaktiv, ausgeschlossen | — |
-| zuchtserie | Späterer Umfang offen | — |
-| zuechter | Späterer Umfang offen | kontakt, adresse |
+| zuchtserie | Modul **Zucht & Königinnen**, Unterseite Zuchtserien; lesen und speichern (anlegen, bearbeiten; kein Löschen). Trigger berechnet Termine | — |
+| zuechter | Auswahlquelle „Züchter“ im Modul Zucht & Königinnen (Spalte `kuerzel`); nur lesen | kontakt, adresse |
 
-Sieben Tabellen sind ausdrücklich ausgeschlossen, bleiben aber unverändert erhalten. Die App schreibt nur in `volk`, `durchsicht`, `behandlung` und `fuetterung`; alle anderen Tabellen werden höchstens gelesen. Die übrigen 24 Tabellen sind nicht automatisch alle Bestandteil der ersten Version. Die neun Vererbungsbeziehungen bei sechs Kindtabellen wurden vom Nutzer bestätigt.
+Sieben Tabellen sind ausdrücklich ausgeschlossen, bleiben aber unverändert erhalten. Die App schreibt nur in `volk`, `durchsicht`, `behandlung`, `fuetterung` und – seit den Modulen „Zucht & Königinnen“ und „Ernte & Abfüllen“ – `koenigin`, `zuchtserie`, `ernte` und `abfuellung`; alle anderen Tabellen werden höchstens gelesen. Die übrigen Tabellen sind nicht automatisch alle Bestandteil der ersten Version. Die neun Vererbungsbeziehungen bei sechs Kindtabellen wurden vom Nutzer bestätigt.
 
 ## 3. Völker und Standplätze
 
@@ -78,11 +80,12 @@ Die genaue Grenzbehandlung der Datumsintervalle sowie der Umgang mit fehlenden D
 
 - Die Anwendung startet mit einer übergeordneten Modulauswahl.
 - **Völker & Durchsichten** öffnet die bestehende Völkerübersicht im selben Fenster (seit dem Menü „Module“ als eigener Reiter).
-- **Zucht – später verfügbar** wird als deaktivierter Platzhalter angezeigt. Eine Zuchtverwaltung ist noch nicht Bestandteil der Umsetzung.
+- **Zucht & Königinnen** öffnet das Modul mit den Unterseiten Zuchtserien und Königinnen (Abschnitt 14). Bis zum 12. Dezember 2026 war es der deaktivierte Platzhalter „Zucht – später verfügbar“. Name der Schaltfläche vom Nutzer gewünscht.
+- **Ernte & Abfüllen** öffnet das Modul mit den Unterseiten Ernte und Abfüllung (Abschnitt 15; vom Nutzer gewünscht am 12. Dezember 2026).
 - Weitere Module können später ergänzt werden; keine weiteren Module ohne Abstimmung implementieren.
 - Aus der Völkerübersicht führt **Modulauswahl** zurück zur Startseite. Auswahl und bereits gespeicherte Daten der laufenden Sitzung bleiben erhalten.
 - Speichern einer Durchsicht, Behandlung oder Fütterung führt weiterhin zurück zur Völkerübersicht, nicht zur Modulauswahl.
-- **Menü „Module“ (vom Nutzer gewünscht, 4. Dezember 2026):** Über eine Menüleiste lassen sich die Module jederzeit aufrufen, ohne Umweg über die Modulauswahl. Geöffnete Module erscheinen als Reiter nebeneinander und bleiben parallel geöffnet; die Modulauswahl ist ebenfalls ein Reiter und bleibt immer offen. Einträge: Modulauswahl (Strg/⌘+0), Völker & Durchsichten (Strg/⌘+1), Zucht – später verfügbar (deaktiviert), Modul schließen (Strg/⌘+W), Beenden. Ein geschlossenes Modul behält beim erneuten Öffnen Auswahl und Daten der laufenden Sitzung. Auf macOS erscheint das Menü in der Menüleiste oben am Bildschirm.
+- **Menü „Module“ (vom Nutzer gewünscht, 4. Dezember 2026):** Über eine Menüleiste lassen sich die Module jederzeit aufrufen, ohne Umweg über die Modulauswahl. Geöffnete Module erscheinen als Reiter nebeneinander und bleiben parallel geöffnet; die Modulauswahl ist ebenfalls ein Reiter und bleibt immer offen. Einträge: Modulauswahl (Strg/⌘+0), Völker & Durchsichten (Strg/⌘+1), Zucht & Königinnen (Strg/⌘+2), Ernte & Abfüllen (Strg/⌘+3), Modul schließen (Strg/⌘+W), Beenden. Ein geschlossenes Modul behält beim erneuten Öffnen Auswahl und Daten der laufenden Sitzung. Auf macOS erscheint das Menü in der Menüleiste oben am Bildschirm.
 
 
 - Gemeinsame Übersicht aller aktiven Völker beider Stände, mit Standortangabe.
@@ -133,7 +136,7 @@ Die Erfassung erfolgt Volk für Volk. Kein automatischer Wechsel zum nächsten V
 | Angabe | Quelle in `biene` | Verhalten in der App (Stand 4. Dezember 2026) |
 |---|---|---|
 | Volksname | `volk.volk` (alle vorhandenen Namen, auch aufgelöster Völker) | Auswahl ohne freie Eingabe; nach Anlage gesperrt; neue Namen über Navicat |
-| Zugeordnete Königin | `koenigin.koenigin` | Auswahl; neue Königinnen über Navicat |
+| Zugeordnete Königin | `koenigin.koenigin` | Auswahl; neue Königinnen im Modul Zucht & Königinnen (oder über Navicat) |
 | Stand | `stand.kuerzel` | Auswahl; ein Wert außerhalb der Liste (z. B. „DrdB“ bei Volk 11) bleibt erhalten |
 | Beutentyp | vorhandene Werte aus `volk.typ` | Auswahl; neue Varianten über Navicat |
 | Rähmchenmaß | vorhandene Werte aus `volk.raehmchenmass` | Auswahl; neue Varianten über Navicat |
@@ -190,8 +193,8 @@ In allen vier geprüften Tabellen ist ausschließlich `id` als `NOT NULL` defini
 | anwendungsform | varchar(30) | Anwendungsform · Auswahl |
 | menge | integer | Menge · ganze Zahl |
 | mengeneinheit | varchar(30) | Mengeneinheit · Auswahl |
-| konzentration | real | Konzentration · Kommazahl mit Dezimalkomma, ohne Einheit; unverändert bleibt der Wert ungerundet |
-| wartezeit | smallint | Wartezeit · ganze Zahl; eingeklappt unter „Weitere Arzneimittelangaben“ |
+| konzentration | real | Konzentration (%) · Kommazahl mit Dezimalkomma, 0–100; unverändert bleibt der Wert ungerundet |
+| wartezeit | smallint | Wartezeit (Tage) · ganze Zahl: Tage zwischen Behandlung und Ernte (vom Nutzer bestätigt, 12. Dezember 2026); eingeklappt unter „Weitere Arzneimittelangaben“ |
 | zulassungsnummer | integer | Zulassungsnummer · ganze Zahl; eingeklappt |
 | meldepflicht | boolean | Meldepflicht · nicht geprüft / Ja / Nein; eingeklappt |
 
@@ -230,11 +233,11 @@ Wartezeit, Zulassungsnummer und Meldepflicht werden praktisch kaum genutzt. Sie 
 
 Erledigt: Auswahlspalten sind gelesen und angebunden; bei gleichem Bewertungsdatum entscheidet die höhere ID. Die Übersicht zeigt die letzte reguläre Durchsicht separat und fehlende Bewertungen als „nicht bewertet“. Fehlende Datumswerte werden nicht geraten. Neue Einträge und neue Völker erhalten heute als Vorgabe; bestehende leere Pflichtdaten verlangen bewusste Ergänzung. Beide Maskentypen fragen vor dem Verwerfen von Änderungen nach.
 
-Noch offen: Einheit/Bedeutung von Konzentration und Wartezeit, Bestätigung der einschließenden Belegungsgrenzen sowie abschließende Abstimmung von Layout, Fenstergröße und Tastaturreihenfolge. Weitere aktuelle Datenbefunde und Betriebsfragen stehen in `FORTSCHRITT.md`.
+Geklärt (12. Dezember 2026): Einträge am Erstellungs- und am Auflösungstag gehören zum Volk; die Sequenzen müssen nicht korrigiert werden. Noch offen: abschließende Abstimmung von Layout, Fenstergröße und Tastaturreihenfolge. Weitere aktuelle Datenbefunde und Betriebsfragen stehen in `FORTSCHRITT.md`.
 
 ## 10. Nächster Schritt
 
-Die vorhandene Version mit dem Nutzer abnehmen und die verbleibenden fachlichen Fragen klären. Masken und PostgreSQL-Anbindung sind implementiert. Weitere Module wie Zucht bleiben einem späteren Auftrag vorbehalten.
+Die vorhandene Version einschließlich Modul „Zucht & Königinnen“ mit dem Nutzer abnehmen und die verbleibenden fachlichen Fragen klären. Masken und PostgreSQL-Anbindung sind implementiert. Weitere Module bleiben einem späteren Auftrag vorbehalten.
 
 ## 11. Arbeitsauftrag für das Harness
 
@@ -318,14 +321,14 @@ Stand: 4. Dezember 2026. Ergänzt nach Umsetzung der ersten Version; die Anforde
 
 ### Historische Befunde in den Daten von `biene` (damaliger Bericht; nicht erneut geprüft)
 
-- `volk_seq` steht bei 21, die größte `volk.id` ist 27; `durchsicht_seq` steht bei 530, die größte id ist 537. Ein normales Anlegen würde bei `volk` scheitern und bei Behandlung/Fütterung eine bereits in `durchsicht` vergebene id erzeugen – vermutlich die Ursache der doppelten ids. Empfehlung: Sequenzen in Navicat auf die größte id setzen (Entscheidung des Nutzers).
+- `volk_seq` steht bei 21, die größte `volk.id` ist 27; `durchsicht_seq` steht bei 530, die größte id ist 537. Ein normales Anlegen würde bei `volk` am Primärschlüssel scheitern; bei Behandlung/Fütterung entstünde eine id, die es in `durchsicht` schon gibt (zulässig, siehe unten). **Vom Nutzer entschieden (12. Dezember 2026):** Die Zähler sollen nur doppelte ids verhindern; zurückliegende Stände und Lücken (z. B. nach dem Löschen) sind egal und werden nicht korrigiert. Die App sucht beim Anlegen eine freie id.
 
-- 65 reguläre Durchsichten haben dieselbe `id` wie eine Behandlung, 64 davon mit gleichem Datum und Volk – vermutlich doppelt erfasst. Die Anwendung zeigt beide getrennt an.
+- 65 reguläre Durchsichten haben dieselbe `id` wie eine Behandlung, 64 davon mit gleichem Datum und Volk. **Vom Nutzer geklärt (12. Dezember 2026):** Gleiche ids sind zulässig, weil `behandlung` in PostgreSQL von `durchsicht` erbt und jede Tabelle ihren eigenen Primärschlüssel hat; eindeutig ist ein Eintrag über Tabelle + id. Die Anwendung liest, zeigt und ändert beide getrennt (`ONLY`). Für neue Einträge vergibt sie dennoch eine in allen drei Tabellen freie id (vorläufige, umkehrbare Entscheidung).
 - Volk 11 hat den Stand „DrdB“, der in der Tabelle `stand` fehlt (vorhanden: GarE, DrsB, zuHa). Der Wert bleibt beim Bearbeiten erhalten.
 
 ### Vorläufig gewählt (einfach, umkehrbar, noch zu bestätigen)
 
-- **Datumsgrenzen einer Belegung:** Ein Eintrag gehört zur Belegung, wenn `erstellt <= datum <= aufgeloest` (beide Grenzen eingeschlossen; offenes Ende bei aktivem Volk).
+- **Datumsgrenzen einer Belegung** (vom Nutzer bestätigt, 12. Dezember 2026): Ein Eintrag gehört zur Belegung, wenn `erstellt <= datum <= aufgeloest` – Einträge am Erstellungs- und am Auflösungstag gehören noch zum Volk; offenes Ende bei aktivem Volk.
 - **Altdaten ohne Datum:** Einträge ohne Datum und Völker ohne Erstellungsdatum werden keiner Belegung zugeordnet; die Übersicht zeigt dann „Erstellungsdatum fehlt“ statt geratener Werte.
 - **Völkerübersicht** (Abschnitt 9, Punkt 4): Tabelle mit den Spalten Volk, Stand, Sanftmut, Volksstärke, Letzte Durchsicht, Königin. Bewertungen erscheinen als „Wert (Datum)“ in einer Zelle, damit Wert und Quelldatum zusammenbleiben; ohne Bewertung steht „nicht bewertet“. Die letzte reguläre Durchsicht steht in einer eigenen Spalte.
 - **Bedienung:** Unter der Übersicht die Schaltflächen Durchsicht, Behandlung, Fütterung, Einträge und Volk bearbeiten; oben „Neues Volk“. Hauptfenster etwa 1000 × 600 Pixel.
@@ -334,17 +337,15 @@ Stand: 4. Dezember 2026. Ergänzt nach Umsetzung der ersten Version; die Anforde
 - **Letzte Bewertung übernehmen:** Zeigt neben der Schaltfläche, aus welchem Datum Sanftmut und Volksstärke übernommen wurden. Beim Bearbeiten wird der gerade geöffnete Eintrag nicht als eigene Quelle verwendet.
 - **Ungespeicherte Änderungen** (Abschnitt 9, Punkt 6): Beim Schließen einer Maske mit geänderten Angaben erscheint eine Rückfrage.
 - **Krankheit:** Freitext mit höchstens 30 Zeichen, da keine feste Auswahlliste vereinbart ist.
-- **Konzentration** (Abschnitt 9, Punkt 5): Kommazahl ohne Einheitenangabe; ein unveränderter Wert wird beim Speichern nicht gerundet.
+- **Konzentration** (Abschnitt 9, Punkt 5): Kommazahl in Prozent (0–100); ein unveränderter Wert wird beim Speichern nicht gerundet. **Vom Nutzer (12. Dezember 2026):** Organische Säuren werden in unterschiedlichen Konzentrationen verwendet (z. B. Ameisensäure 60 % oder 85 %, Oxalsäure 3,5 %). Dafür ist die vorhandene Spalte `behandlung.konzentration` vorgesehen; keine Schemaänderung nötig. Das Behandlungsmittel wird ohne Konzentration benannt („Oxalsäure“), die Konzentration steht im eigenen Feld. Einheit Prozent vom Nutzer bestätigt (12. Dezember 2026).
 - **Stand-Auswahl:** Aus `stand.kuerzel` (bei Beispieldaten aus den vorhandenen Werten von `volk.stand`).
 - **Plausibilität:** Ein Auflösungsdatum vor dem Erstellungsdatum wird nicht gespeichert.
 - **Volk auflösen:** Erfolgt über das Feld „Aufgelöst“ in der Volkmaske; das Volk verschwindet danach aus der Übersicht.
 
 ### Weiterhin offen
 
-- Einheit und Bedeutung von Konzentration und Wartezeit.
-- Datenbankrolle für eine spätere Weitergabe; Korrektur der Sequenzen in Navicat (empfohlen).
+- Datenbankrolle für eine spätere Weitergabe.
 - Klärung der oben genannten Datenbefunde.
-- Bestätigung der oben gewählten Datumsgrenzen.
 - Tastaturreihenfolge und endgültige Fenstergröße.
 
 ## 13. Ergänzungen nach erneuter Prüfung (4. Dezember 2026)
@@ -362,3 +363,121 @@ Stand: 4. Dezember 2026. Ergänzt nach Umsetzung der ersten Version; die Anforde
 - Die Prüfung verwendet den PostgreSQL-Verbindungsparser von psycopg. Sie berücksichtigt Anführungszeichen, PostgreSQL-URLs und mehrfach angegebene Parameter; anschließend werden die Angaben normalisiert.
 - Die Prüfung ist eine explizite Fehlerprüfung statt eines `assert` und bleibt daher auch bei Python-Optimierung (`-O`) wirksam.
 - `BIENEN_TEST_DB` darf Host, Port und Zugang der Testkopie konfigurieren, aber keinen anderen Datenbanknamen. Die Schutzprüfung betrifft nur automatische Schreibtests; das freigegebene Speichern der Anwendung in `biene` bleibt unverändert.
+
+## 14. Modul „Zucht & Königinnen“
+
+Vom Nutzer beauftragt am 12. Dezember 2026: „Die Tabellen Zuchtserie und Königin als nächsten Menüpunkt im Hauptmenü integrieren.“ Umfang (vom Builder entschieden, da keine Antwort; umkehrbar): anzeigen, anlegen und bearbeiten wie im Modul „Völker & Durchsichten“, kein Löschen. Speichern schreibt wie die übrigen Masken in die Datenbank (Freigabe Abschnitt 12); mit `--nur-lesen` nur in die Arbeitskopie. Vor der Umstellung wurde eine neue Sicherung angelegt: `sicherungen/biene_vor_zucht_2026-12-12.dump` (31 Tabellen).
+
+### Aufbau
+
+- Modulauswahl: Schaltfläche **Zucht & Königinnen** (Name vom Nutzer gewünscht); Menü „Module“: **Zucht & Königinnen** (Strg/⌘+2). Das Modul öffnet sich als eigener Reiter neben den anderen Modulen.
+- Zwei Unterseiten: **Zuchtserien** (neueste zuerst; Spalte „Zellen“ = angesetzt / gepflegt / geschlüpft) und **Königinnen** (neuester Jahrgang zuerst, Häkchen „Nur aktive Königinnen“, voreingestellt an).
+- Je Unterseite: „Neue …“ oben rechts, „… bearbeiten“ unten (oder Doppelklick). Die `id` wird nicht angezeigt.
+
+### Geprüfte Felder `zuchtserie` (gelesen am 12. Dezember 2026)
+
+Nur `id` ist `NOT NULL` (Primärschlüssel, Sequenz `zuchtserie_seq`). Keine Fremdschlüssel, keine Kindtabellen.
+
+| Feld | PostgreSQL-Typ | Maske (Beschriftung · Eingabe) |
+|---|---|---|
+| id | integer; `zuchtserie_seq` | nicht angezeigt; die App wählt die nächste freie id |
+| zuchtserie | varchar(30) | Serie · Freitext, Pflicht; grauer Vorschlag der nächsten Nummer |
+| datum | date | Datum · Pflicht, bei Neuanlage heute |
+| rasse | varchar(30) | Rasse · Auswahl aus vorhandenen Werten (`koenigin.rasse`, `zuchtserie.rasse`) |
+| zuechter | varchar(4) | Züchter · Auswahl aus `zuechter.kuerzel` |
+| zuchtstoff | varchar(30) | Zuchtstoff · Freitext (Volk oder gekaufter Zuchtstoff) |
+| pflegevolk | varchar(30) | Pflegevolk · Auswahl aus den Volksnamen |
+| angesetzt, gepflegt, geschluepft | smallint | ganze Zahl 0–32767, optional |
+| verschulen, schlupf | date | nur Anzeige; **von der Datenbank berechnet** |
+| memo | text | Notiz · Freitext |
+
+**Trigger `trg_setze_zucht_daten`** (BEFORE INSERT OR UPDATE, Funktion `setze_zuchttermine()`): Verschulen = Datum + 5 Tage; Schlupf = Datum + 11 Tage bei Buckfast, sonst + 12 Tage; ohne Datum oder Rasse beide leer. Er rechnet bei **jedem** Speichern neu. Die App schreibt diese beiden Felder deshalb nie selbst, zeigt die zu erwartenden Termine in der Maske an und übernimmt nach dem Speichern die Werte der Datenbank. Weichen gespeicherte Termine einer alten Serie von der Berechnung ab, warnt die Maske vor dem Speichern, dass sie ersetzt werden. Für die Arbeitskopie bildet `regeln.zuchttermine` den Trigger nach.
+
+### Schaltfläche „Berechnen“ (vom Nutzer gewünscht, 12. Dezember 2026)
+
+In der Maske Zuchtserie berechnet **Berechnen** aus Datum (= Umlarven) und Rasse die folgenden Termine und schreibt sie als erste Zeile in die Notiz, z. B. „Umlarven am 11.05.2026. Käfigen am 16.05.2026. Zellen umsetzen ab 22.05.2026. Schlupf am 23.05.2026.“ Erneutes Berechnen ersetzt nur diese Zeile; übriger Notiztext bleibt erhalten. Das Umsetzen der Zellen hat keine eigene Spalte und steht daher nur in der Notiz.
+
+| Termin ab Umlarven | Buckfast | Carnica |
+|---|---|---|
+| Käfigen (= Verschulen) | + 5 Tage | + 5 Tage |
+| Zellen umsetzen ab | + 10 Tage | + 11 Tage |
+| Schlupf der Königinnen | + 11 Tage | + 12 Tage |
+
+Quelle: Rust-Programm „queen“ des Nutzers (Buckfast-Logik); für Carnica laut Nutzer Umsetzen und Schlupf je 1 Tag später. Umgesetzt in Python (`regeln.zuchtplan`). Andere Rassen werden wie Carnica behandelt, wie im Datenbank-Trigger. Käfigen und Schlupf stimmen mit dem Trigger überein; gespeichert werden diese beiden Spalten weiterhin von der Datenbank.
+
+### Geprüfte Felder `koenigin` (gelesen am 12. Dezember 2026)
+
+Nur `id` ist `NOT NULL` (Primärschlüssel, Sequenz `koenigin_seq`). `status` hat die Vorgabe `'aktiv'`. Keine Fremdschlüssel, keine Trigger, keine Kindtabellen.
+
+| Feld | PostgreSQL-Typ | Maske (Beschriftung · Eingabe) |
+|---|---|---|
+| id | integer; `koenigin_seq` | nicht angezeigt; die App wählt die nächste freie id |
+| koenigin | varchar(30) | Name · Freitext, Pflicht; **nach Anlage gesperrt** |
+| jahr | varchar(4) | Jahr · vierstellig oder leer |
+| status | varchar | Status · Auswahl aktiv / inaktiv; bei Neuanlage „aktiv“ |
+| rasse | varchar(30) | Rasse · Auswahl aus vorhandenen Werten |
+| generation | integer | Generation · ganze Zahl |
+| stamm, linie | varchar(30) | Freitext |
+| zeichnung | varchar(30) | Zeichnung · Auswahl aus vorhandenen Farben |
+| nummer | smallint | Plättchennummer · ganze Zahl 0–32767 |
+| volk | varchar(30) | Volk · Auswahl aus den Volksnamen |
+| schlupftag, eiablage | date | optionales Datum (Häkchen) |
+| art_paarung | varchar(30) | Art der Paarung · Auswahl aus `paarung.art` |
+| belegstelle | varchar(30) | Freitext |
+| zuechter | varchar(4) | Züchter · Auswahl aus `zuechter.kuerzel` |
+| bemerkungen | text | Freitext |
+
+### Entscheidungen (vorläufig, umkehrbar)
+
+- **Name der Königin nach Anlage gesperrt:** `volk.koenigin` verweist über den Namen auf die Königin. Eine Umbenennung würde diese Zuordnung stillschweigend lösen. Umbenennen nur bewusst über Navicat.
+- **Pflichtangaben:** Königin – Name. Zuchtserie – Bezeichnung und Datum (ohne Datum keine Terminberechnung). Sonst alles optional.
+- **Keine Prüfung auf doppelte Königinnennamen**, da in den Daten bereits gleichnamige Datensätze vorkommen und ihre Bedeutung offen ist.
+- **Art der Paarung:** `paarung.art` ist char(30) und mit Leerzeichen aufgefüllt; einige Werte in `koenigin.art_paarung` ebenfalls. Die App entfernt diese Leerzeichen beim Lesen; beim nächsten Speichern einer solchen Königin wird der Wert ohne Leerzeichen geschrieben.
+- **Freie ids:** `koenigin_seq` (23) und `zuchtserie_seq` (9) liegen hinter den größten ids (68 bzw. 18). Wie bei Völkern und Einträgen sucht die App per `nextval` eine freie id; Sequenzen und Schema bleiben unverändert.
+- **Keine Synchronisierung** zwischen `koenigin.volk` (wo die Königin sitzt) und `volk.koenigin` (zugeordnete Königin). Beide werden unabhängig gepflegt.
+- Neue Rassen, Zeichnungsfarben, Paarungsarten und Züchter werden über Navicat gepflegt; danach die App neu starten.
+
+## 15. Modul „Ernte & Abfüllen“
+
+Vom Nutzer gewünscht am 12. Dezember 2026: „einen Button ‚Ernte & Abfüllen‘ mit der Pflege der gleichnamigen Tabellen ins Hauptmenü einfügen“. Umfang wie bei „Zucht & Königinnen“: anzeigen, anlegen, bearbeiten, kein Löschen. Speichern schreibt in die Datenbank (Freigabe Abschnitt 12); mit `--nur-lesen` nur in die Arbeitskopie. Vorher angelegte Sicherung: `sicherungen/biene_vor_ernte_2026-12-12.dump` (31 Tabellen).
+
+- Modulauswahl: Schaltfläche **Ernte & Abfüllen**; Menü „Module“: **Ernte & Abfüllen** (Strg/⌘+3).
+- Zwei Unterseiten **Ernte** und **Abfüllung**, jeweils neueste zuerst; „Neue …“ oben rechts, „… bearbeiten“ unten oder Doppelklick.
+- Die Tabelle `schleuderung` gehört nicht zu diesem Auftrag und bleibt unberührt.
+
+### Geprüfte Felder `ernte` (gelesen am 12. Dezember 2026)
+
+Nur `id` ist `NOT NULL` (Primärschlüssel). Keine Fremdschlüssel, keine Trigger. Ursprünglich ohne Sequenz; seit 12. Dezember 2026 Sequenz `ernte_seq` (siehe unten).
+
+| Feld | PostgreSQL-Typ | Maske (Beschriftung · Eingabe) |
+|---|---|---|
+| id | integer; `ernte_seq` (Vorgabewert `nextval('ernte_seq')`) | nicht angezeigt; die App wählt die nächste freie id aus `ernte_seq` |
+| datum | date | Datum · Pflicht, bei Neuanlage heute |
+| volk | char(30) | Volk · Auswahl aus den Volksnamen |
+| honigsorte | char(30) | Honigsorte · Auswahl (Tabelle `honigsorte` plus vorhandene Werte in `ernte`) |
+| menge | integer | Menge · ganze Zahl |
+| einheit | char(20) | Einheit · Auswahl (Tabelle `mengeneinheit` plus vorhandene Werte); bei Neuanlage „kg“ vorgeschlagen |
+
+### Geprüfte Felder `abfuellung` (gelesen am 12. Dezember 2026)
+
+Nur `id` ist `NOT NULL` (Primärschlüssel, Sequenz `abfuellung_seq`). Keine Fremdschlüssel, keine Trigger.
+
+| Feld | PostgreSQL-Typ | Maske (Beschriftung · Eingabe) |
+|---|---|---|
+| id | integer; `abfuellung_seq` | nicht angezeigt; die App wählt die nächste freie id |
+| datum | date | Datum · Pflicht, bei Neuanlage heute |
+| charge | char(10) | Charge · Freitext (in den Daten römische Zahlen) |
+| honigsorte | char(30) | Honigsorte · Auswahl (Tabelle `honigsorte` plus vorhandene Werte in `abfuellung`) |
+| honigbehaelter | char(30) | Behälter · Auswahl (Tabelle `behaelter` plus vorhandene Werte) |
+| anzahl | smallint | Anzahl · ganze Zahl 0–32767 |
+| wassergehalt | real | Wassergehalt (%) · Kommazahl mit Dezimalkomma; unverändert ungerundet |
+
+### Entscheidungen (vorläufig, umkehrbar)
+
+- **char(n)-Spalten:** PostgreSQL füllt sie mit Leerzeichen auf. Die App liest sie ohne diese Leerzeichen; beim Speichern füllt PostgreSQL wieder auf, der gespeicherte Wert bleibt gleich.
+- **Honigsorten getrennt je Tabelle:** Die Tabelle `honigsorte` ist leer, und die Daten benennen die Sorten verschieden (Ernte: „Früh“, „Sommer“; Abfüllung: „Frühtracht“, „Sommertracht“). Jede Maske bietet deshalb die Tabelle `honigsorte` plus die in ihrer eigenen Tabelle vorhandenen Werte an. Neue Sorten am besten in der Tabelle `honigsorte` über Navicat anlegen; dann erscheinen sie in beiden Masken.
+- **Sequenz `ernte_seq`** (Vorschlag des Nutzers, von ihm ausdrücklich erlaubt; am 12. Dezember 2026 angelegt; erste Strukturänderung an `biene`): erst in `biene_app_test`, dann in `biene`, vorher Sicherung `sicherungen/biene_vor_ernte_seq_2026-12-12.dump`. Gestartet bei der größten id (45), `OWNED BY ernte.id`, Vorgabewert der Spalte `id`. Vorhandene Daten unverändert. Rückgängig: `ALTER TABLE ernte ALTER COLUMN id DROP DEFAULT; DROP SEQUENCE ernte_seq;` – danach kann die App keine Ernten mehr anlegen, bis der frühere Weg (größte id + 1) wieder eingebaut ist. Eine neu angelegte Testkopie (`pg_dump` von `biene`) enthält die Sequenz automatisch.
+- **Freie ids:** `ernte_seq` und `abfuellung_seq` (1, größte id 25) – wie bei den anderen Tabellen sucht die App per `nextval` eine freie id.
+- **Pflichtangabe:** nur das Datum (wie bei Durchsichten). Wassergehalt wird als Prozent angezeigt (Annahme aus den Werten 17,6 und 19,5).
+- Neue Behälter, Einheiten und Honigsorten werden über Navicat gepflegt; danach die App neu starten.
+

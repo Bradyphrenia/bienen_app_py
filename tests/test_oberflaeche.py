@@ -119,6 +119,16 @@ class MaskenTests(unittest.TestCase):
         komma.clear()
         self.assertIsNone(komma.wert())
 
+    def test_konzentration_in_prozent(self) -> None:
+        maske = EintragMaske(self.daten, self.volk, BEHANDLUNG)
+        feld = maske.felder["konzentration"]
+        for text in ("60", "85", "3,5", "100"):
+            feld.setText(text)
+            self.assertEqual(feld.wert(), float(text.replace(",", ".")))
+        feld.setText("101")
+        with self.assertRaises(EingabeFehler):
+            feld.wert()
+
     def test_zu_grosse_volksnummer_speichert_nicht(self) -> None:
         maske = VolkMaske(self.daten, self.volk)
         maske.felder["nummer"].setText("2147483648")
@@ -153,7 +163,7 @@ class MaskenTests(unittest.TestCase):
     def test_modulnavigation_erhaelt_auswahl_und_daten(self) -> None:
         fenster = Hauptfenster(self.daten)
         self.assertIs(fenster.seiten.currentWidget(), fenster.modulauswahl)
-        self.assertFalse(fenster.zucht_knopf.isEnabled())
+        self.assertTrue(fenster.zucht_knopf.isEnabled())
         fenster.voelker_knopf.click()
         uebersicht = fenster.voelkeruebersicht
         self.assertIs(fenster.seiten.currentWidget(), uebersicht)
@@ -174,7 +184,7 @@ class MaskenTests(unittest.TestCase):
         menue = fenster.menuBar().actions()[0].menu()
         texte = [a.text() for a in menue.actions() if a.text()]
         self.assertIn("Völker && Durchsichten", texte)
-        self.assertFalse(fenster.aktion_zucht.isEnabled())
+        self.assertIn("Zucht && Königinnen", texte)
         self.assertEqual(fenster.seiten.count(), 1)
         fenster.aktion_voelker.trigger()
         # Beide offen: Modulauswahl und Völker als Reiter nebeneinander.
@@ -186,6 +196,12 @@ class MaskenTests(unittest.TestCase):
         # Erneutes Öffnen legt keinen zweiten Reiter an.
         fenster.aktion_voelker.trigger()
         self.assertEqual(fenster.seiten.count(), 2)
+        # Zucht als dritter Reiter parallel, ebenfalls nur einmal.
+        fenster.aktion_zucht.trigger()
+        self.assertIs(fenster.seiten.currentWidget(), fenster.zucht)
+        fenster.zucht_knopf.click()
+        self.assertEqual(fenster.seiten.count(), 3)
+        self.assertIn("Zucht & Königinnen", fenster.windowTitle())
 
     def test_modul_schliessen_behaelt_auswahl(self) -> None:
         fenster = Hauptfenster(self.daten)

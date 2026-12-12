@@ -133,14 +133,16 @@ class EintragMaske(QDialog):
         f["anwendungsform"] = AuswahlFeld(self.daten.anwendungsformen())
         f["menge"] = GanzzahlFeld()
         f["mengeneinheit"] = AuswahlFeld(self.daten.mengeneinheiten())
-        f["konzentration"] = KommazahlFeld()
+        # Konzentration in Prozent, z. B. Oxalsäure 3,5 % oder Ameisensäure 60 %
+        # bzw. 85 % (organische Säuren in unterschiedlichen Konzentrationen;
+        # Hinweis des Nutzers, 12. Dezember 2026). Spalte behandlung.konzentration.
+        f["konzentration"] = KommazahlFeld(maximum=100, bezeichnung="Konzentration")
         form.addRow("Krankheit", f["krankheit"])
         form.addRow("Behandlungsmittel", f["behandlung"])
         form.addRow("Anwendungsform", f["anwendungsform"])
         form.addRow("Menge", f["menge"])
         form.addRow("Mengeneinheit", f["mengeneinheit"])
-        # Einheit der Konzentration ist noch offen, daher ohne Einheit beschriftet.
-        form.addRow("Konzentration", f["konzentration"])
+        form.addRow("Konzentration (%)", f["konzentration"])
 
         # Selten genutzte Angaben: zunächst eingeklappt.
         aufklappen = QToolButton()
@@ -151,10 +153,11 @@ class EintragMaske(QDialog):
         bereich = QWidget()
         bereich_form = QFormLayout(bereich)
         bereich_form.setContentsMargins(16, 0, 0, 0)
+        # Wartezeit in Tagen zwischen Behandlung und Ernte (vom Nutzer, 12.12.2026).
         f["wartezeit"] = GanzzahlFeld(maximum=32767)
         f["zulassungsnummer"] = GanzzahlFeld()
         f["meldepflicht"] = JaNeinFeld()
-        bereich_form.addRow("Wartezeit", f["wartezeit"])
+        bereich_form.addRow("Wartezeit (Tage)", f["wartezeit"])
         bereich_form.addRow("Zulassungsnummer", f["zulassungsnummer"])
         bereich_form.addRow("Meldepflicht", f["meldepflicht"])
         bereich.setVisible(False)

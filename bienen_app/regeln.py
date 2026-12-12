@@ -8,9 +8,9 @@ Objekten und lassen sich daher ohne Datenbank testen.
 
 from __future__ import annotations
 
-from datetime import date
+from datetime import date, timedelta
 
-from .modelle import DURCHSICHT, Bewertung, Eintrag, Volk
+from .modelle import DURCHSICHT, Bewertung, Eintrag, Volk, Zuchtplan
 
 BEWERTUNG_MIN = 1
 BEWERTUNG_MAX = 5
@@ -29,8 +29,8 @@ def gehoert_zur_belegung(eintrag: Eintrag, volk: Volk) -> bool:
     allein reicht deshalb nicht – erst Name + Zeitraum trennen die
     Belegungen.
 
-    Gewählte Datumsgrenzen (vorläufige, umkehrbare Entscheidung, siehe
-    FORTSCHRITT.md): beide Grenzen gehören dazu, also
+    Datumsgrenzen (vom Nutzer bestätigt, 12. Dezember 2026): Einträge am
+    Erstellungs- und am Auflösungstag gehören noch zum Volk, also
     ``erstellt <= datum <= aufgeloest``. Das ist unkritisch, weil laut
     Vorgabe kein Wechsel am selben Tag vorkommt.
 
@@ -96,6 +96,50 @@ def letzte_regulaere_durchsicht(eintraege: list[Eintrag], volk: Volk) -> date | 
         if eintrag.art == DURCHSICHT:
             return eintrag.wert("datum")
     return None
+
+
+def zuchtplan(datum: date | None, rasse: str | None) -> Zuchtplan | None:
+    """Termine nach dem Umlarven, abhängig von der Rasse.
+
+    Vom Nutzer vorgegeben (12. Dezember 2026, nach seinem eigenen Programm
+    „queen“): Ab dem Umlarven bei Buckfast
+    - Käfigen (Verschulen)      + 5 Tage,
+    - Zellen umsetzen ab        + 10 Tage,
+    - Schlupf der Königinnen    + 11 Tage.
+    Bei Carnica liegen Umsetzen und Schlupf je 1 Tag später (+ 11 / + 12).
+
+    Andere Rassen (auch Schreibfehler wie „Buckafst“) werden wie Carnica
+    behandelt – genau wie im Datenbank-Trigger (siehe ``zuchttermine``).
+    Ohne Datum oder Rasse gibt es keinen Plan.
+    """
+    if datum is None or rasse is None:
+        return None
+    verzug = 0 if rasse.strip().lower() == "buckfast" else 1
+    return Zuchtplan(
+        umlarven=datum,
+        kaefigen=datum + timedelta(days=5),
+        umsetzen=datum + timedelta(days=10 + verzug),
+        schlupf=datum + timedelta(days=11 + verzug),
+    )
+
+
+def zuchttermine(datum: date | None, rasse: str | None) -> tuple[date | None, date | None]:
+    """Verschulen und Schlupf einer Zuchtserie: (verschulen, schlupf).
+
+    Entspricht der Datenbankfunktion ``setze_zuchttermine()`` (Trigger
+    ``trg_setze_zucht_daten`` auf ``zuchtserie``, gelesen am 12. Dezember 2026):
+    Verschulen = Datum + 5 Tage; Schlupf = Datum + 11 Tage bei Buckfast,
+    sonst + 12 Tage – also dieselben Tage wie ``zuchtplan``.
+
+    Maßgeblich für die gespeicherten Werte ist immer die Datenbank. Diese
+    Kopie wird nur für die Arbeitskopie (``--nur-lesen``, Beispieldaten) und
+    für den Hinweis in der Maske gebraucht. Ändert sich die Funktion in der
+    Datenbank, hier anpassen.
+    """
+    plan = zuchtplan(datum, rasse)
+    if plan is None:
+        return None, None
+    return plan.kaefigen, plan.schlupf
 
 
 def bewertung_pruefen(wert: int | None) -> str | None:

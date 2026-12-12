@@ -1,11 +1,11 @@
-"""Daten aus der PostgreSQL-Datenbank ``biene`` AUSSCHLIESSLICH LESEND laden.
+"""Daten aus der PostgreSQL-Datenbank ``biene`` beim Start LESEND laden.
 
-Die Anwendung arbeitet danach mit einer Arbeitskopie im Arbeitsspeicher
-(``BeispielDatenquelle``). Speichern in der Oberfläche ändert nur diese
-Kopie – in die Datenbank wird nichts geschrieben (Entwurf, Abschnitt 11:
-keine Änderungen an bestehenden Datenbanken).
+Dieses Modul liest nur. Die Anwendung arbeitet danach mit dem geladenen
+Bestand im Arbeitsspeicher. Geschrieben wird ausschließlich beim Speichern
+einer Maske, und zwar in ``datenbank_schreiben.py`` (vom Nutzer freigegeben,
+siehe Entwurf Abschnitt 12); mit ``--nur-lesen`` gar nicht.
 
-Doppelte Absicherung gegen Schreibzugriffe:
+Doppelte Absicherung gegen Schreibzugriffe beim Laden:
 1. ``default_transaction_read_only=on`` für die ganze Sitzung,
 2. ``verbindung.read_only = True`` in psycopg.
 Selbst ein versehentliches INSERT/UPDATE würde von PostgreSQL abgelehnt.
@@ -22,8 +22,10 @@ import logging
 import os
 from dataclasses import dataclass, field
 
-from .modelle import (BEHANDLUNG, DURCHSICHT, FUETTERUNG, GEMEINSAME_FELDER,
-                      VOLK_FELDER, ZUSATZFELDER, Eintrag, Volk)
+from .modelle import (ABFUELLUNG_FELDER, BEHANDLUNG, DURCHSICHT, ERNTE_FELDER,
+                      FUETTERUNG, GEMEINSAME_FELDER, KOENIGIN_FELDER, VOLK_FELDER,
+                      ZUCHTSERIE_BERECHNET, ZUCHTSERIE_FELDER, ZUSATZFELDER,
+                      Abfuellung, Eintrag, Ernte, Koenigin, Volk, Zuchtserie)
 
 log = logging.getLogger(__name__)
 
@@ -44,6 +46,16 @@ class Datenbestand:
     mengeneinheiten: list[str] = field(default_factory=list)
     staende: list[str] = field(default_factory=list)
     zusaetzliche_volksnamen: list[str] = field(default_factory=list)
+    # Modul „Zucht“
+    koenigin_datensaetze: list[Koenigin] = field(default_factory=list)
+    zuchtserien: list[Zuchtserie] = field(default_factory=list)
+    zuechter: list[str] = field(default_factory=list)  # zuechter.kuerzel
+    paarungsarten: list[str] = field(default_factory=list)  # paarung.art
+    # Modul „Ernte & Abfüllen“
+    ernten: list[Ernte] = field(default_factory=list)
+    abfuellungen: list[Abfuellung] = field(default_factory=list)
+    honigsorten: list[str] = field(default_factory=list)  # Tabelle honigsorte
+    behaelter: list[str] = field(default_factory=list)  # behaelter.honigbehaelter
     beschreibung: str = ""
 
 
@@ -85,6 +97,24 @@ def bestand_lesen(angaben: str | None = None) -> Datenbestand:
                     staende=_spalte_lesen(
                         cur, "SELECT kuerzel FROM stand "
                              "WHERE kuerzel IS NOT NULL ORDER BY kuerzel"),
+                    koenigin_datensaetze=_koeniginnen_lesen(cur),
+                    zuchtserien=_zuchtserien_lesen(cur),
+                    zuechter=_spalte_lesen(
+                        cur, "SELECT DISTINCT kuerzel FROM zuechter "
+                             "WHERE kuerzel IS NOT NULL ORDER BY kuerzel"),
+                    # paarung.art ist char(30) und daher mit Leerzeichen
+                    # aufgefüllt – für die Auswahl ohne diese Leerzeichen.
+                    paarungsarten=_spalte_lesen(
+                        cur, "SELECT DISTINCT rtrim(art) FROM paarung "
+                             "WHERE art IS NOT NULL ORDER BY 1"),
+                    ernten=_ernten_lesen(cur),
+                    abfuellungen=_abfuellungen_lesen(cur),
+                    honigsorten=_spalte_lesen(
+                        cur, "SELECT DISTINCT rtrim(honigsorte) FROM honigsorte "
+                             "WHERE honigsorte IS NOT NULL ORDER BY 1"),
+                    behaelter=_spalte_lesen(
+                        cur, "SELECT DISTINCT rtrim(honigbehaelter) FROM behaelter "
+                             "WHERE honigbehaelter IS NOT NULL ORDER BY 1"),
                 )
             verbindung.rollback()  # Nur gelesen – nichts festzuschreiben.
     except psycopg.Error as fehler:
@@ -96,8 +126,11 @@ def bestand_lesen(angaben: str | None = None) -> Datenbestand:
     bestand.beschreibung = (
         f"Daten aus „{name}“ nur lesend geladen – Speichern ändert nur die "
         "Arbeitskopie, nicht die Datenbank. Änderungen gehen beim Beenden verloren.")
-    log.info("Aus %s gelesen: %d Völker, %d Einträge", name,
-             len(bestand.voelker), len(bestand.eintraege))
+    log.info("Aus %s gelesen: %d Völker, %d Einträge, %d Königinnen, %d Zuchtserien, "
+             "%d Ernten, %d Abfüllungen",
+             name, len(bestand.voelker), len(bestand.eintraege),
+             len(bestand.koenigin_datensaetze), len(bestand.zuchtserien),
+             len(bestand.ernten), len(bestand.abfuellungen))
     return bestand
 
 
@@ -137,3 +170,49 @@ def _eintraege_lesen(cur) -> list[Eintrag]:
             eintraege.append(Eintrag(art=art, id=zeile[0],
                                      werte=dict(zip(felder, zeile[1:]))))
     return eintraege
+
+
+def _koeniginnen_lesen(cur) -> list[Koenigin]:
+    # Alle Königinnen, auch inaktive: Die Übersicht kann sie einblenden.
+    cur.execute(f"SELECT id, {', '.join(KOENIGIN_FELDER)} FROM koenigin ORDER BY id")
+    koeniginnen = []
+    for zeile in cur.fetchall():
+        werte = dict(zip(KOENIGIN_FELDER, zeile[1:]))
+        # Einige Altwerte wurden aus der char(30)-Spalte paarung.art kopiert
+        # und enden auf Leerzeichen („Stand      …“). Ohne sie passen sie zur
+        # Auswahlliste. Beim nächsten Speichern dieser Königin wird der Wert
+        # ohne Leerzeichen geschrieben (vorläufige Entscheidung, FORTSCHRITT.md).
+        if werte["art_paarung"] is not None:
+            werte["art_paarung"] = werte["art_paarung"].rstrip()
+        koeniginnen.append(Koenigin(id=zeile[0], **werte))
+    return koeniginnen
+
+
+def _zuchtserien_lesen(cur) -> list[Zuchtserie]:
+    felder = ZUCHTSERIE_FELDER + ZUCHTSERIE_BERECHNET
+    cur.execute(f"SELECT id, {', '.join(felder)} FROM zuchtserie ORDER BY id")
+    return [Zuchtserie(id=zeile[0], **dict(zip(felder, zeile[1:])))
+            for zeile in cur.fetchall()]
+
+
+# char(n)-Spalten (Füll-Leerzeichen) ohne die Leerzeichen lesen; siehe modelle.py.
+_ERNTE_CHAR = {"volk", "honigsorte", "einheit"}
+_ABFUELLUNG_CHAR = {"charge", "honigsorte", "honigbehaelter"}
+
+
+def _spaltenliste(felder: list[str], char_spalten: set[str]) -> str:
+    return ", ".join(f"rtrim({f})" if f in char_spalten else f for f in felder)
+
+
+def _ernten_lesen(cur) -> list[Ernte]:
+    cur.execute(f"SELECT id, {_spaltenliste(ERNTE_FELDER, _ERNTE_CHAR)} "
+                "FROM ernte ORDER BY id")
+    return [Ernte(id=zeile[0], **dict(zip(ERNTE_FELDER, zeile[1:])))
+            for zeile in cur.fetchall()]
+
+
+def _abfuellungen_lesen(cur) -> list[Abfuellung]:
+    cur.execute(f"SELECT id, {_spaltenliste(ABFUELLUNG_FELDER, _ABFUELLUNG_CHAR)} "
+                "FROM abfuellung ORDER BY id")
+    return [Abfuellung(id=zeile[0], **dict(zip(ABFUELLUNG_FELDER, zeile[1:])))
+            for zeile in cur.fetchall()]

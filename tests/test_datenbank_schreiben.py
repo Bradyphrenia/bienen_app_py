@@ -51,12 +51,24 @@ class SchreibTests(unittest.TestCase):
         self.volk = self.daten.aktive_voelker()[0]
         self.neue_eintraege: list[tuple[str, int]] = []
         self.neue_voelker: list[int] = []
+        self.neue_koeniginnen: list[int] = []
+        self.neue_zuchtserien: list[int] = []
+        self.neue_ernten: list[int] = []
+        self.neue_abfuellungen: list[int] = []
 
     def tearDown(self) -> None:
         for art, eintrag_id in self.neue_eintraege:
             sql(f"DELETE FROM ONLY {art} WHERE id = %s", (eintrag_id,))
         for volk_id in self.neue_voelker:
             sql("DELETE FROM ONLY volk WHERE id = %s", (volk_id,))
+        for koenigin_id in self.neue_koeniginnen:
+            sql("DELETE FROM ONLY koenigin WHERE id = %s", (koenigin_id,))
+        for serie_id in self.neue_zuchtserien:
+            sql("DELETE FROM ONLY zuchtserie WHERE id = %s", (serie_id,))
+        for ernte_id in self.neue_ernten:
+            sql("DELETE FROM ONLY ernte WHERE id = %s", (ernte_id,))
+        for abfuellung_id in self.neue_abfuellungen:
+            sql("DELETE FROM ONLY abfuellung WHERE id = %s", (abfuellung_id,))
 
     def test_behandlung_nur_in_eigener_tabelle_und_null_bleibt_null(self) -> None:
         durchsichten_vorher = sql("SELECT count(*) FROM ONLY durchsicht")[0][0]
@@ -124,6 +136,61 @@ class SchreibTests(unittest.TestCase):
                                       "nummer": 42})
         self.assertEqual(sql("SELECT volk, nummer, stand FROM volk WHERE id = %s", (neu,)),
                          [("Schreibtest", 42, "zuHa")])
+
+    def test_koenigin_anlegen_und_aendern(self) -> None:
+        neu = self.daten.koenigin_anlegen({"koenigin": "Schreibtest", "jahr": "2026",
+                                           "status": "aktiv", "rasse": "Carnica"})
+        self.neue_koeniginnen.append(neu)
+        # Freie id trotz zurückliegender koenigin_seq.
+        self.assertEqual(sql("SELECT count(*) FROM koenigin WHERE id = %s", (neu,))[0][0], 1)
+        self.daten.koenigin_aendern(neu, {"koenigin": "Umbenannt", "zeichnung": "blau",
+                                          "generation": None})
+        self.assertEqual(sql("SELECT koenigin, zeichnung, generation, jahr FROM koenigin "
+                             "WHERE id = %s", (neu,)),
+                         [("Schreibtest", "blau", None, "2026")])
+
+    def test_zuchtserie_termine_kommen_aus_der_datenbank(self) -> None:
+        neu = self.daten.zuchtserie_anlegen({"zuchtserie": "Schreibtest",
+                                             "datum": date(2026, 5, 11),
+                                             "rasse": "Buckfast", "angesetzt": 5})
+        self.neue_zuchtserien.append(neu)
+        serie = self.daten.zuchtserie_laden(neu)
+        # Vom Trigger berechnet und per RETURNING übernommen.
+        self.assertEqual((serie.verschulen, serie.schlupf),
+                         (date(2026, 5, 16), date(2026, 5, 22)))
+        self.daten.zuchtserie_aendern(neu, {"rasse": "Carnica", "gepflegt": 4})
+        self.assertEqual(sql("SELECT rasse, gepflegt, verschulen, schlupf FROM zuchtserie "
+                             "WHERE id = %s", (neu,)),
+                         [("Carnica", 4, date(2026, 5, 16), date(2026, 5, 23))])
+        self.assertEqual(self.daten.zuchtserie_laden(neu).schlupf, date(2026, 5, 23))
+
+    def test_ernte_id_aus_sequenz(self) -> None:
+        groesste = sql("SELECT max(id) FROM ernte")[0][0]
+        neu = self.daten.ernte_anlegen({"datum": date(2026, 12, 12), "volk": "Volk 01",
+                                        "honigsorte": "Sommer", "menge": 3,
+                                        "einheit": "kg"})
+        self.neue_ernten.append(neu)
+        # Aus ernte_seq: größer als alle vorhandenen ids und eindeutig.
+        self.assertGreater(neu, groesste)
+        self.assertEqual(sql("SELECT count(*) FROM ernte WHERE id = %s", (neu,))[0][0], 1)
+        self.assertEqual(sql("SELECT pg_get_serial_sequence('ernte', 'id')")[0][0],
+                         "public.ernte_seq")
+        self.daten.ernte_aendern(neu, {"menge": 4})
+        # char(n): PostgreSQL füllt auf, gelesen wird ohne Leerzeichen.
+        self.assertEqual(sql("SELECT rtrim(volk), menge FROM ernte WHERE id = %s", (neu,)),
+                         [("Volk 01", 4)])
+        neu_geladen = next(e for e in bestand_lesen(TEST_DB).ernten if e.id == neu)
+        self.assertEqual((neu_geladen.volk, neu_geladen.einheit), ("Volk 01", "kg"))
+
+    def test_abfuellung_anlegen_und_aendern(self) -> None:
+        neu = self.daten.abfuellung_anlegen({"datum": date(2026, 12, 12), "charge": "T",
+                                             "honigbehaelter": "Karton", "anzahl": 2,
+                                             "wassergehalt": 17.5})
+        self.neue_abfuellungen.append(neu)
+        self.assertEqual(sql("SELECT count(*) FROM abfuellung WHERE id = %s", (neu,))[0][0], 1)
+        self.daten.abfuellung_aendern(neu, {"anzahl": 3, "wassergehalt": None})
+        self.assertEqual(sql("SELECT rtrim(charge), anzahl, wassergehalt FROM abfuellung "
+                             "WHERE id = %s", (neu,)), [("T", 3, None)])
 
 
 if __name__ == "__main__":

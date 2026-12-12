@@ -1,5 +1,6 @@
 """Hauptfenster: Modulauswahl, Menü „Module“ und Reiter für parallel geöffnete Module.
 
+Module: „Völker & Durchsichten“, „Zucht & Königinnen“ und „Ernte & Abfüllen“.
 Module werden als Reiter nebeneinander geöffnet und bleiben offen, bis ihr
 Reiter geschlossen wird. Über das Menü „Module“ (oder Strg/⌘+Zahl) lässt
 sich jederzeit ein Modul öffnen oder zu ihm wechseln, ohne den Umweg über
@@ -13,10 +14,14 @@ from PySide6.QtWidgets import (
 )
 
 from ..datenzugriff import BeispielDatenquelle
+from .ernte import ErnteModul
 from .voelkeruebersicht import Voelkeruebersicht
+from .zucht import ZuchtModul
 
 TITEL_MODULAUSWAHL = "Modulauswahl"
 TITEL_VOELKER = "Völker & Durchsichten"
+TITEL_ZUCHT = "Zucht & Königinnen"
+TITEL_ERNTE = "Ernte & Abfüllen"
 
 
 class Hauptfenster(QMainWindow):
@@ -37,6 +42,10 @@ class Hauptfenster(QMainWindow):
         # Daten neu geladen noch die Auswahl des Volkes vergessen.
         self.voelkeruebersicht = Voelkeruebersicht(daten)
         self.voelkeruebersicht.zurueck.connect(self.module_zeigen)
+        self.zucht = ZuchtModul(daten)
+        self.zucht.zurueck.connect(self.module_zeigen)
+        self.ernte = ErnteModul(daten)
+        self.ernte.zurueck.connect(self.module_zeigen)
 
         self.seiten.addTab(self.modulauswahl, TITEL_MODULAUSWAHL)
         # Die Modulauswahl bleibt immer offen (kein Schließen-Knopf).
@@ -72,11 +81,19 @@ class Hauptfenster(QMainWindow):
         layout.addWidget(QLabel("Aktive Völker, Durchsichten, Behandlungen und Fütterungen"))
         layout.addSpacing(20)
 
-        self.zucht_knopf = QPushButton("Zucht – später verfügbar")
+        # „&“ ist in Qt-Beschriftungen ein Tastenkürzel-Zeichen -> verdoppeln.
+        self.zucht_knopf = QPushButton(TITEL_ZUCHT.replace("&", "&&"))
         self.zucht_knopf.setMinimumHeight(56)
-        self.zucht_knopf.setEnabled(False)
+        self.zucht_knopf.clicked.connect(self.zucht_oeffnen)
         layout.addWidget(self.zucht_knopf)
-        layout.addWidget(QLabel("Für eine spätere Erweiterung vorgesehen."))
+        layout.addWidget(QLabel("Zuchtserien und Königinnen"))
+        layout.addSpacing(20)
+
+        self.ernte_knopf = QPushButton(TITEL_ERNTE.replace("&", "&&"))
+        self.ernte_knopf.setMinimumHeight(56)
+        self.ernte_knopf.clicked.connect(self.ernte_oeffnen)
+        layout.addWidget(self.ernte_knopf)
+        layout.addWidget(QLabel("Honigernte je Volk und Abfüllungen"))
         layout.addStretch(1)
         return seite
 
@@ -94,9 +111,15 @@ class Hauptfenster(QMainWindow):
         self.aktion_voelker.triggered.connect(self.voelker_oeffnen)
         menue.addAction(self.aktion_voelker)
 
-        self.aktion_zucht = QAction("Zucht – später verfügbar", self)
-        self.aktion_zucht.setEnabled(False)  # Platzhalter, wie in der Modulauswahl
+        self.aktion_zucht = QAction(TITEL_ZUCHT.replace("&", "&&"), self)
+        self.aktion_zucht.setShortcut(QKeySequence("Ctrl+2"))
+        self.aktion_zucht.triggered.connect(self.zucht_oeffnen)
         menue.addAction(self.aktion_zucht)
+
+        self.aktion_ernte = QAction(TITEL_ERNTE.replace("&", "&&"), self)
+        self.aktion_ernte.setShortcut(QKeySequence("Ctrl+3"))
+        self.aktion_ernte.triggered.connect(self.ernte_oeffnen)
+        menue.addAction(self.aktion_ernte)
 
         menue.addSeparator()
         self.aktion_reiter_schliessen = QAction("Modul schließen", self)
@@ -122,6 +145,15 @@ class Hauptfenster(QMainWindow):
     def voelker_oeffnen(self) -> None:
         self.voelkeruebersicht.aktualisieren()
         self._modul_zeigen(self.voelkeruebersicht, TITEL_VOELKER)
+
+    def zucht_oeffnen(self) -> None:
+        # Neu einlesen aus der Arbeitskopie, z. B. nach einem neuen Volksnamen.
+        self.zucht.aktualisieren()
+        self._modul_zeigen(self.zucht, TITEL_ZUCHT)
+
+    def ernte_oeffnen(self) -> None:
+        self.ernte.aktualisieren()
+        self._modul_zeigen(self.ernte, TITEL_ERNTE)
 
     def module_zeigen(self) -> None:
         self.seiten.setCurrentWidget(self.modulauswahl)

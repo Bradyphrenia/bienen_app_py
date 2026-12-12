@@ -14,7 +14,8 @@ from __future__ import annotations
 
 from datetime import date
 
-from .modelle import BEHANDLUNG, DURCHSICHT, FUETTERUNG, Eintrag, Volk, felder_der_art
+from .modelle import (BEHANDLUNG, DURCHSICHT, FUETTERUNG, Abfuellung, Eintrag, Ernte,
+                      Koenigin, Volk, Zuchtserie, felder_der_art)
 
 
 def _volk(id_, name, nummer, stand, erstellt, aufgeloest=None, koenigin=None,
@@ -100,16 +101,95 @@ def beispiel_eintraege() -> list[Eintrag]:
 
 
 def beispiel_koeniginnen() -> list[str]:
-    # Anzeige-/Schlüsselspalte der echten Tabelle "koenigin" ist noch offen.
+    # Wie in "biene": Auswahl "Zugeordnete Königin" = Spalte koenigin.koenigin.
     return ["K-2022-07", "K-2024-01", "K-2024-02", "K-2024-05", "K-2025-03",
             "K-2025-04", "K-2025-06", "K-2026-01", "K-2026-02"]
 
 
+def beispiel_koenigin_datensaetze() -> list[Koenigin]:
+    """Erfundene Königinnen; Sonderfälle: eine inaktive, eine fast ohne Angaben."""
+    def _k(id_, name, jahr, volk, status="aktiv", **werte) -> Koenigin:
+        return Koenigin(id=id_, koenigin=name, jahr=jahr, volk=volk, status=status,
+                        **werte)
+
+    return [
+        _k(1, "K-2022-07", "2022", "Volk 03", status="inaktiv", rasse="Carnica",
+           zeichnung="grün", art_paarung="Stand", generation=1),
+        _k(2, "K-2024-01", "2024", "Volk 01", rasse="Buckfast", zeichnung="gelb",
+           art_paarung="Belegstelle", belegstelle="Inselbelegstelle", generation=1,
+           zuechter="ABC", nummer=12, schlupftag=date(2024, 6, 2)),
+        _k(3, "K-2024-02", "2024", "Volk 02", rasse="Buckfast", zeichnung="gelb",
+           art_paarung="Stand", generation=1, zuechter="ABC"),
+        _k(4, "K-2025-03", "2025", "Volk 03", rasse="Carnica", zeichnung="rot",
+           art_paarung="Stand", generation=2, zuechter="ABC"),
+        _k(5, "K-2026-01", "2026", None),  # gerade geschlüpft, kaum Angaben
+    ]
+
+
+def beispiel_zuchtserien() -> list[Zuchtserie]:
+    """Erfundene Zuchtserien.
+
+    Serie "01" ist ein Altdatensatz, dessen Schlupf nicht der heutigen
+    Berechnung entspricht (wie in "biene" vor Einführung des Triggers).
+    """
+    return [
+        Zuchtserie(id=1, zuchtserie="01", zuechter="ABC", zuchtstoff="Volk 01",
+                   pflegevolk="Volk 07", rasse="Buckfast", datum=date(2025, 6, 10),
+                   angesetzt=8, gepflegt=6, geschluepft=5,
+                   schlupf=date(2025, 6, 22), verschulen=None),
+        Zuchtserie(id=2, zuchtserie="02", zuechter="ABC", zuchtstoff="Volk 02",
+                   pflegevolk="Volk 07", rasse="Carnica", datum=date(2026, 5, 11),
+                   angesetzt=7, gepflegt=4, geschluepft=None,
+                   verschulen=date(2026, 5, 16), schlupf=date(2026, 5, 23),
+                   memo="Käfigen am 16.5."),
+    ]
+
+
+def beispiel_zuechter() -> list[str]:
+    return ["ABC", "XYZ"]
+
+
+def beispiel_paarungsarten() -> list[str]:
+    return ["Belegstelle", "Stand"]
+
+
 def beispiel_mengeneinheiten() -> list[str]:
-    # Spalten der echten Tabelle "mengeneinheit" sind noch offen.
+    # Wie in "biene": Spalte mengeneinheit.mengeneinheit.
     return ["g", "kg", "l", "ml", "Stück"]
 
 
 def beispiel_zusaetzliche_volksnamen() -> list[str]:
     """Über Navicat vorgegebene, derzeit freie Volksnamen (Platzbezeichnungen)."""
     return ["Volk 05", "Volk 06", "Volk 09", "Volk 10", "Volk 11", "Apidea 02"]
+
+
+def beispiel_ernten() -> list[Ernte]:
+    """Erfundene Ernten; ids mit Lücken wie in "biene"."""
+    return [
+        Ernte(id=1, datum=date(2025, 6, 20), volk="Volk 01", honigsorte="Früh",
+              menge=18, einheit="kg"),
+        Ernte(id=2, datum=date(2026, 6, 21), volk="Volk 01", honigsorte="Früh",
+              menge=22, einheit="kg"),
+        Ernte(id=5, datum=date(2026, 6, 21), volk="Volk 02", honigsorte="Früh",
+              menge=15, einheit="kg"),
+        Ernte(id=7, datum=date(2026, 8, 1), volk="Volk 07", honigsorte="Sommer",
+              menge=10, einheit="kg"),
+    ]
+
+
+def beispiel_abfuellungen() -> list[Abfuellung]:
+    return [
+        Abfuellung(id=1, datum=date(2026, 6, 8), charge="I", honigsorte="Frühtracht",
+                   honigbehaelter="Glas 500 g", anzahl=40, wassergehalt=17.6),
+        Abfuellung(id=2, datum=date(2026, 6, 14), charge="II", honigsorte="Frühtracht",
+                   honigbehaelter="Karton", anzahl=3, wassergehalt=None),
+    ]
+
+
+def beispiel_honigsorten() -> list[str]:
+    # In "biene" ist die Tabelle honigsorte derzeit leer.
+    return []
+
+
+def beispiel_behaelter() -> list[str]:
+    return ["Glas 500 g", "Hobbock 22 kg", "Karton"]
