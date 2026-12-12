@@ -1,6 +1,6 @@
-"""Modul „Ernte & Abfüllen“: Tabellen ``ernte`` und ``abfuellung``.
+"""Modul „Ernte, Schleudern & Abfüllen“.
 
-Zwei Unterseiten (Reiter) mit je einer Liste, neueste zuerst: auswählen und
+Drei Unterseiten (Reiter) mit je einer Liste, neueste zuerst: auswählen und
 „Bearbeiten“ (oder Doppelklick) öffnet die Maske, „Neu“ legt einen
 Datensatz an. Kein Löschen – Löschen nur über Navicat.
 """
@@ -14,9 +14,11 @@ from PySide6.QtWidgets import (QDialog, QHBoxLayout, QLabel, QPushButton, QTabWi
 
 from ..datenzugriff import BeispielDatenquelle
 from .eingabefelder import datum_text
-from .ernte_masken import AbfuellungMaske, ErnteMaske
+from .ernte_masken import AbfuellungMaske, ErnteMaske, SchleuderungMaske
 from .listenhilfen import (ausgewaehlte_id, tabelle_anlegen, zeile_auswaehlen,
                            zeile_fuellen, zellentext)
+
+TITEL_ERNTE = "Ernte, Schleudern & Abfüllen"
 
 
 def _menge_text(menge: int | None, einheit: str | None) -> str:
@@ -109,6 +111,37 @@ class ErntenSeite(_ListenSeite):
                                            self), ernte_id)
 
 
+class SchleuderungenSeite(_ListenSeite):
+    SPALTEN = ["Datum", "Stand", "Honigsorte", "Charge", "Menge", "Wassergehalt", "Notiz"]
+    NEU_TEXT = "Neue Schleuderung …"
+    BEARBEITEN_TEXT = "Schleuderung bearbeiten …"
+
+    def aktualisieren(self, datensatz_id: int | None = None) -> None:
+        if datensatz_id is None:
+            datensatz_id = ausgewaehlte_id(self.tabelle)
+        schleuderungen = self.daten.schleuderungen_liste()
+        self.tabelle.setRowCount(len(schleuderungen))
+        for zeile, s in enumerate(schleuderungen):
+            zeile_fuellen(self.tabelle, zeile, [
+                datum_text(s.datum), zellentext(s.stand), zellentext(s.honigsorte),
+                zellentext(s.charge), zellentext(s.menge), _prozent_text(s.wassergehalt),
+                zellentext(s.memo)], s.id)
+            if s.memo:
+                self.tabelle.item(zeile, 6).setToolTip(s.memo)
+        self.anzahl.setText(f"{len(schleuderungen)} Schleuderungen, neueste zuerst")
+        zeile_auswaehlen(self.tabelle, datensatz_id)
+        self._auswahl_geaendert()
+
+    def neu(self) -> None:
+        self._maske_oeffnen(SchleuderungMaske(self.daten, None, self), None)
+
+    def bearbeiten(self) -> None:
+        schleuderung_id = ausgewaehlte_id(self.tabelle)
+        if schleuderung_id is not None:
+            eintrag = self.daten.schleuderung_laden(schleuderung_id)
+            self._maske_oeffnen(SchleuderungMaske(self.daten, eintrag, self), schleuderung_id)
+
+
 class AbfuellungenSeite(_ListenSeite):
     SPALTEN = ["Datum", "Charge", "Honigsorte", "Behälter", "Anzahl", "Wassergehalt"]
     NEU_TEXT = "Neue Abfüllung …"
@@ -150,7 +183,7 @@ class ErnteModul(QWidget):
         self.zurueck_knopf.clicked.connect(self.zurueck.emit)
         layout.addWidget(self.zurueck_knopf, alignment=Qt.AlignLeft)
 
-        titel = QLabel("Ernte & Abfüllen")
+        titel = QLabel(TITEL_ERNTE)
         schrift = QFont()
         schrift.setPointSize(18)
         schrift.setBold(True)
@@ -158,12 +191,15 @@ class ErnteModul(QWidget):
         layout.addWidget(titel)
 
         self.ernten = ErntenSeite(daten)
+        self.schleuderungen = SchleuderungenSeite(daten)
         self.abfuellungen = AbfuellungenSeite(daten)
         self.unterseiten = QTabWidget()
         self.unterseiten.addTab(self.ernten, "Ernte")
+        self.unterseiten.addTab(self.schleuderungen, "Schleuderung")
         self.unterseiten.addTab(self.abfuellungen, "Abfüllung")
         layout.addWidget(self.unterseiten, 1)
 
     def aktualisieren(self) -> None:
         self.ernten.aktualisieren()
+        self.schleuderungen.aktualisieren()
         self.abfuellungen.aktualisieren()

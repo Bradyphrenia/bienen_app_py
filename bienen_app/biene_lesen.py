@@ -25,7 +25,8 @@ from dataclasses import dataclass, field
 from .modelle import (ABFUELLUNG_FELDER, BEHANDLUNG, DURCHSICHT, ERNTE_FELDER,
                       FUETTERUNG, GEMEINSAME_FELDER, KOENIGIN_FELDER, VOLK_FELDER,
                       ZUCHTSERIE_BERECHNET, ZUCHTSERIE_FELDER, ZUSATZFELDER,
-                      Abfuellung, Eintrag, Ernte, Koenigin, Volk, Zuchtserie)
+                      SCHLEUDERUNG_FELDER, Abfuellung, Eintrag, Ernte, Koenigin,
+                      GEWICHT_FELDER, Gewicht, Schleuderung, Volk, Zuchtserie)
 
 log = logging.getLogger(__name__)
 
@@ -51,8 +52,10 @@ class Datenbestand:
     zuchtserien: list[Zuchtserie] = field(default_factory=list)
     zuechter: list[str] = field(default_factory=list)  # zuechter.kuerzel
     paarungsarten: list[str] = field(default_factory=list)  # paarung.art
-    # Modul „Ernte & Abfüllen“
+    gewichte: list[Gewicht] = field(default_factory=list)
+    # Modul „Ernte, Schleudern & Abfüllen“
     ernten: list[Ernte] = field(default_factory=list)
+    schleuderungen: list[Schleuderung] = field(default_factory=list)
     abfuellungen: list[Abfuellung] = field(default_factory=list)
     honigsorten: list[str] = field(default_factory=list)  # Tabelle honigsorte
     behaelter: list[str] = field(default_factory=list)  # behaelter.honigbehaelter
@@ -103,6 +106,8 @@ def bestand_lesen(angaben: str | None = None) -> Datenbestand:
                         cur, "SELECT DISTINCT rtrim(art) FROM public.paarung "
                              "WHERE art IS NOT NULL ORDER BY 1"),
                     ernten=_ernten_lesen(cur),
+                    gewichte=_gewichte_lesen(cur),
+                    schleuderungen=_schleuderungen_lesen(cur),
                     abfuellungen=_abfuellungen_lesen(cur),
                     honigsorten=_spalte_lesen(
                         cur, "SELECT DISTINCT rtrim(honigsorte) FROM public.honigsorte "
@@ -121,10 +126,11 @@ def bestand_lesen(angaben: str | None = None) -> Datenbestand:
         f"Daten aus „{name}“ nur lesend geladen – Speichern ändert nur die "
         "Arbeitskopie, nicht die Datenbank. Änderungen gehen beim Beenden verloren.")
     log.info("Aus %s gelesen: %d Völker, %d Einträge, %d Königinnen, %d Zuchtserien, "
-             "%d Ernten, %d Abfüllungen",
+             "%d Ernten, %d Schleuderungen, %d Abfüllungen, %d Gewichte",
              name, len(bestand.voelker), len(bestand.eintraege),
              len(bestand.koenigin_datensaetze), len(bestand.zuchtserien),
-             len(bestand.ernten), len(bestand.abfuellungen))
+             len(bestand.ernten), len(bestand.schleuderungen), len(bestand.abfuellungen),
+             len(bestand.gewichte))
     return bestand
 
 
@@ -191,6 +197,7 @@ def _zuchtserien_lesen(cur) -> list[Zuchtserie]:
 
 # char(n)-Spalten (Füll-Leerzeichen) ohne die Leerzeichen lesen; siehe modelle.py.
 _ERNTE_CHAR = {"volk", "honigsorte", "einheit"}
+_SCHLEUDERUNG_CHAR = {"stand", "honigsorte", "charge"}
 _ABFUELLUNG_CHAR = {"charge", "honigsorte", "honigbehaelter"}
 
 
@@ -198,10 +205,22 @@ def _spaltenliste(felder: list[str], char_spalten: set[str]) -> str:
     return ", ".join(f"rtrim({f})" if f in char_spalten else f for f in felder)
 
 
+def _gewichte_lesen(cur) -> list[Gewicht]:
+    cur.execute(f"SELECT id, {', '.join(GEWICHT_FELDER)} FROM public.gewichte")
+    return [Gewicht(*zeile) for zeile in cur.fetchall()]
+
+
 def _ernten_lesen(cur) -> list[Ernte]:
     cur.execute(f"SELECT id, {_spaltenliste(ERNTE_FELDER, _ERNTE_CHAR)} "
                 "FROM public.ernte ORDER BY id")
     return [Ernte(id=zeile[0], **dict(zip(ERNTE_FELDER, zeile[1:])))
+            for zeile in cur.fetchall()]
+
+
+def _schleuderungen_lesen(cur) -> list[Schleuderung]:
+    spalten = _spaltenliste(SCHLEUDERUNG_FELDER, _SCHLEUDERUNG_CHAR)
+    cur.execute(f"SELECT id, {spalten} FROM public.schleuderung ORDER BY id")
+    return [Schleuderung(id=zeile[0], **dict(zip(SCHLEUDERUNG_FELDER, zeile[1:])))
             for zeile in cur.fetchall()]
 
 

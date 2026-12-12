@@ -22,7 +22,8 @@ from .biene_lesen import Datenbestand
 from .datenzugriff import BeispielDatenquelle, SpeicherFehler
 from .modelle import (ABFUELLUNG_FELDER, ERNTE_FELDER, KOENIGIN_FELDER, VOLK_FELDER,
                       ZUCHTSERIE_BERECHNET, ZUCHTSERIE_FELDER, Abfuellung, Eintrag,
-                      Ernte, Koenigin, Volk, Zuchtserie, felder_der_art)
+                      SCHLEUDERUNG_FELDER, Ernte, Koenigin, Schleuderung, Volk,
+                      GEWICHT_FELDER, Gewicht, Zuchtserie, felder_der_art)
 
 log = logging.getLogger(__name__)
 
@@ -239,7 +240,7 @@ class DatenbankDatenquelle(BeispielDatenquelle):
             setattr(serie, f, wert)
 
     # ------------------------------------------------------------------
-    # Modul „Ernte & Abfüllen“
+    # Module „Gewichte“ und „Ernte, Schleudern & Abfüllen“
     # ------------------------------------------------------------------
     def _aendern(self, tabelle: str, felder: list[str], datensatz, werte: dict) -> None:
         """UPDATE ONLY <tabelle> mit den übergebenen Feldern, danach Arbeitskopie."""
@@ -251,6 +252,18 @@ class DatenbankDatenquelle(BeispielDatenquelle):
         self._schreiben(sql, [werte[f] for f in felder] + [datensatz.id])
         for f in felder:
             setattr(datensatz, f, werte[f])
+
+    def gewicht_anlegen(self, werte: dict) -> int:
+        self._gewicht_pruefen(werte, neu=True)
+        zeile = self._einfuegen("gewichte", GEWICHT_FELDER, werte, "gewichte_seq",
+                                "gewichte", GEWICHT_FELDER)
+        self._gewichte.append(Gewicht(*zeile))
+        return zeile[0]
+
+    def gewicht_aendern(self, gewicht_id: int, werte: dict) -> None:
+        self._gewicht_pruefen(werte, neu=False)
+        messung = self._finden(self._gewichte, gewicht_id, "Gewicht")
+        self._aendern("gewichte", GEWICHT_FELDER, messung, werte)
 
     def ernte_anlegen(self, werte: dict) -> int:
         """id aus ernte_seq – am 12. Dezember 2026 auf Wunsch des Nutzers angelegt.
@@ -268,6 +281,19 @@ class DatenbankDatenquelle(BeispielDatenquelle):
         self._datum_pruefen(werte, neu=False)
         self._aendern("ernte", ERNTE_FELDER, self._finden(self._ernten, ernte_id, "Ernte"),
                       werte)
+
+    def schleuderung_anlegen(self, werte: dict) -> int:
+        self._datum_pruefen(werte, neu=True)
+        neue_id = self._einfuegen("schleuderung", SCHLEUDERUNG_FELDER, werte,
+                                  "schleuderung_seq", "schleuderung")[0]
+        self._schleuderungen.append(Schleuderung(
+            id=neue_id, **{f: werte.get(f) for f in SCHLEUDERUNG_FELDER}))
+        return neue_id
+
+    def schleuderung_aendern(self, schleuderung_id: int, werte: dict) -> None:
+        self._datum_pruefen(werte, neu=False)
+        schleuderung = self._finden(self._schleuderungen, schleuderung_id, "Schleuderung")
+        self._aendern("schleuderung", SCHLEUDERUNG_FELDER, schleuderung, werte)
 
     def abfuellung_anlegen(self, werte: dict) -> int:
         # abfuellung_seq (1) liegt weit hinter der größten id (25; 12. Dezember 2026).

@@ -22,13 +22,30 @@ verwendet die App beim Lesen und Schreiben ausdrücklich das Schema `public`.
 - Sicherungen: `sicherungen/biene_vor_schreibzugriff_2026-12-04.dump` (vor der Freigabe),
   `sicherungen/biene_vor_zucht_2026-12-12.dump` (vor dem Modul „Zucht & Königinnen“),
   `sicherungen/biene_vor_ernte_2026-12-12.dump` (vor dem Modul „Ernte & Abfüllen“),
-  `sicherungen/biene_vor_ernte_seq_2026-12-12.dump` (vor dem Anlegen der Sequenz `ernte_seq`)
+  `sicherungen/biene_vor_ernte_seq_2026-12-12.dump` (vor dem Anlegen der Sequenz `ernte_seq`),
+  `sicherungen/biene_vor_schleuderung_2026-12-12.dump` (vor der Erweiterung um Schleuderungen),
+  `sicherungen/biene_vor_gewichte_2026-12-12.dump` (vor dem Modul „Gewichte“)
   (zurückspielen z. B. mit `pg_restore --clean -d biene <datei>` – nur bewusst!)
 
 Die Anwendung startet mit der Modulauswahl. **Völker & Durchsichten** öffnet
 die vorhandene Übersicht; **Zucht & Königinnen** öffnet Zuchtserien und
-Königinnen (anzeigen, anlegen, bearbeiten); **Ernte & Abfüllen** öffnet Ernten
-und Abfüllungen; **Modulauswahl** führt zurück.
+Königinnen (anzeigen, anlegen, bearbeiten); **Ernte, Schleudern & Abfüllen**
+öffnet die Reiter **Ernte**, **Schleuderung** und **Abfüllung**.
+**Gewichte** zeigt die Messungen aller Völker. **Modulauswahl** führt zurück.
+
+Unter **Gewichte** kannst du nach Volk filtern. **Neues Gewicht …** übernimmt
+das ausgewählte Volk, die aktuelle Uhrzeit und die Einheit `kg`. Gib das
+Gewicht mit Dezimalkomma ein. Zum Korrigieren doppelklicke auf eine Messung
+oder wähle **Gewicht bearbeiten …**.
+
+Die App bezieht die ID jeder neuen Gewichtsmessung über
+`nextval('public.gewichte_seq')`. Andere Anwendungen können beim Einfügen
+die Spalte `id` weglassen. PostgreSQL nutzt dann dieselbe Sequenz.
+
+Mit **Neue Schleuderung …** erfasst du Datum, Stand, Honigsorte, Charge,
+Menge, Wassergehalt (%) und Notiz. Nur das Datum ist Pflicht. Die Standauswahl
+enthält auch bereits verwendete Kombinationen mehrerer Stände. Zum Ändern
+die Zeile doppelt anklicken oder **Schleuderung bearbeiten …** wählen.
 
 Verschwindet das ausgewählte Volk nach der Auflösung oder die ausgewählte
 Königin durch den Filter „Nur aktive Königinnen“, kehrt die App zur
@@ -60,7 +77,7 @@ die Änderungen.
 Über das Menü **Module** lassen sich die Module jederzeit aufrufen; sie
 öffnen sich als Reiter nebeneinander und bleiben parallel offen:
 Modulauswahl (Strg/⌘+0), Völker & Durchsichten (Strg/⌘+1), Zucht & Königinnen
-(Strg/⌘+2), Ernte & Abfüllen (Strg/⌘+3), Modul schließen
+(Strg/⌘+2), Ernte, Schleudern & Abfüllen (Strg/⌘+3), Gewichte (Strg/⌘+4), Modul schließen
 (Strg/⌘+W), Beenden. Auf macOS steht das Menü oben in der Bildschirm-Menüleiste.
 
 ## Start
@@ -85,7 +102,7 @@ erfundenen Daten zusätzlich `--beispieldaten` angeben.
 | Datei | Inhalt – hier ändern, wenn … |
 |---|---|
 | `main.py` | Start, Protokoll (`bienen_app.log`), Bildschirmfoto-Option |
-| `bienen_app/modelle.py` | Feldlisten der Tabellen (`GEMEINSAME_FELDER`, `ZUSATZFELDER`, `VOLK_FELDER`, `KOENIGIN_FELDER`, `ZUCHTSERIE_FELDER`, `ERNTE_FELDER`, `ABFUELLUNG_FELDER`) |
+| `bienen_app/modelle.py` | Feldlisten der Tabellen (`GEMEINSAME_FELDER`, `ZUSATZFELDER`, `VOLK_FELDER`, `KOENIGIN_FELDER`, `ZUCHTSERIE_FELDER`, `ERNTE_FELDER`, `SCHLEUDERUNG_FELDER`, `ABFUELLUNG_FELDER`) |
 | `bienen_app/regeln.py` | Fachliche Regeln: aktive Völker, Zuordnung zur Belegung, letzte Bewertung, Zuchttermine (Kopie des Datenbank-Triggers) |
 | `bienen_app/biene_lesen.py` | Nur-Lese-Zugriff auf `biene` (SQL-Abfragen, Verbindung) |
 | `bienen_app/datenbank_schreiben.py` | Speichern in die Datenbank: Transaktionen, UPDATE ONLY, freie id |
@@ -95,8 +112,9 @@ erfundenen Daten zusätzlich `--beispieldaten` angeben.
 | `bienen_app/oberflaeche/zucht.py` | Modul „Zucht & Königinnen“: Listen Zuchtserien und Königinnen |
 | `bienen_app/oberflaeche/zuchtserie_maske.py` | Maske Zuchtserie mit „Berechnen“ (Tage je Rasse in `regeln.zuchtplan`; Verschulen/Schlupf speichert die Datenbank) |
 | `bienen_app/oberflaeche/koenigin_maske.py` | Maske Königin |
-| `bienen_app/oberflaeche/ernte.py` | Modul „Ernte & Abfüllen“: Listen Ernte und Abfüllung |
-| `bienen_app/oberflaeche/ernte_masken.py` | Masken Ernte und Abfüllung |
+| `bienen_app/oberflaeche/ernte.py` | Modul „Ernte, Schleudern & Abfüllen“: Titel und drei Listen |
+| `bienen_app/oberflaeche/ernte_masken.py` | Masken Ernte, Schleuderung und Abfüllung |
+| `bienen_app/oberflaeche/gewichte.py` | Messwerttabelle, Volksfilter und Eingabemaske |
 | `bienen_app/oberflaeche/listenhilfen.py` | Gemeinsame Hilfen für die Listen der Module |
 | `bienen_app/oberflaeche/voelkeruebersicht.py` | Völkerübersicht und Schaltflächen |
 | `bienen_app/oberflaeche/eintrag_maske.py` | Maske Durchsicht/Behandlung/Fütterung (Felder, Beschriftungen) |
@@ -105,14 +123,15 @@ erfundenen Daten zusätzlich `--beispieldaten` angeben.
 | `bienen_app/oberflaeche/eingabefelder.py` | Felder für Ja/Nein/nicht geprüft, Bewertung 1–5, Auswahl, Zahlen, Jahr, Datum |
 | `tests/test_regeln.py` | Fachregeln und Speichern in der Arbeitskopie (ohne Datenbank) |
 | `tests/test_oberflaeche.py` | Masken, Übersicht, Menü „Module“ und Reiter (ohne Datenbank) |
-| `tests/test_ernte.py` | Modul „Ernte & Abfüllen“: Arbeitskopie, Masken, Menü (ohne Datenbank) |
+| `tests/test_ernte.py` | Modul „Ernte, Schleudern & Abfüllen“: Arbeitskopie, Masken, Menü (ohne Datenbank) |
+| `tests/test_gewichte.py` | Gewichte: Messzeit, Eingaben, Filter und Auswahl |
 | `tests/test_zucht.py` | Modul „Zucht & Königinnen“: Zuchttermine, Arbeitskopie, Masken (ohne Datenbank) |
 | `tests/schreibtest_schutz.py` | Prüft, dass Schreibtests nur `biene_app_test` verwenden |
 | `tests/test_schreibtest_schutz.py` | Tests dieser Schutzprüfung (ohne Datenbank) |
 | `tests/test_biene_lesen.py` | Lesen aus `biene` (nur lesend; übersprungen, wenn nicht erreichbar) |
 | `tests/datenbanktest_hilfe.py` | Prüft vor den Datenbanktests, ob PostgreSQL antwortet |
 | `tests/test_datenbankname.py` | Datenbankanzeige und Fehlerprotokoll mit simulierter Verbindung |
-| `tests/test_datenbank_schreiben.py` | Speichern in der Testkopie `biene_app_test`, auch Königin, Zuchtserie, Ernte und Abfüllung (räumt auf) |
+| `tests/test_datenbank_schreiben.py` | Speichern in der Testkopie `biene_app_test`, auch Königin, Zuchtserie, Ernte, Schleuderung und Abfüllung (räumt auf) |
 | `sicherungen/` | Sicherungen von `biene` (nur im Projektordner, nicht im Code) |
 | `bienen_app_entwurf.md` · `FORTSCHRITT.md` · `ENTWICKLUNGSVERLAUF.md` | Anforderungen · aktueller Stand und Prüfbelege · archivierter Verlauf |
 
@@ -150,7 +169,7 @@ Die Schutzprüfung lässt sich ohne Datenbankzugriff testen:
 - `FORTSCHRITT.md`: aktueller Stand, offene Punkte und Prüfbelege.
 - `ENTWICKLUNGSVERLAUF.md`: archivierte frühere Berichte, keine aktuellen Arbeitsanweisungen.
 
-Von 107 Tests bestanden am 12. Dezember 2026 nach Einführung des Startdialogs alle 91 lokalen Tests. Die 16 PostgreSQL-Tests wurden bei diesem Schritt nicht ausgeführt. Nur eine ausbleibende Serverantwort führt zum Überspringen der Testgruppen. Bei erreichbarem Server zählen Anmelde- und SQL-Fehler als Testfehler. Einzelheiten stehen in `FORTSCHRITT.md`.
+Am 12. Dezember 2026 bestanden alle 114 Tests (96 lokale und 18 PostgreSQL-Tests). Nur eine ausbleibende Serverantwort führt zum Überspringen der Testgruppen. Bei erreichbarem Server zählen Anmelde- und SQL-Fehler als Testfehler. Einzelheiten stehen in `FORTSCHRITT.md`.
 
 **Bewertungen:** Auch wenn du nur eine Notiz änderst, musst du ungültige
 Altwerte für Sanftmut oder Volksstärke vor dem Speichern auf einen Wert

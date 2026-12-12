@@ -12,10 +12,10 @@ aber gezielt die schwierigen Fälle ab:
 
 from __future__ import annotations
 
-from datetime import date
+from datetime import date, datetime
 
 from .modelle import (BEHANDLUNG, DURCHSICHT, FUETTERUNG, Abfuellung, Eintrag, Ernte,
-                      Koenigin, Volk, Zuchtserie, felder_der_art)
+                      Gewicht, Koenigin, Schleuderung, Volk, Zuchtserie, felder_der_art)
 
 
 def _volk(id_, name, nummer, stand, erstellt, aufgeloest=None, koenigin=None,
@@ -163,6 +163,14 @@ def beispiel_zusaetzliche_volksnamen() -> list[str]:
     return ["Volk 05", "Volk 06", "Volk 09", "Volk 10", "Volk 11", "Apidea 02"]
 
 
+def beispiel_gewichte() -> list[Gewicht]:
+    return [
+        Gewicht(1, datetime(2026, 6, 1, 8, 15), "Volk 01", 32.5, "kg"),
+        Gewicht(2, datetime(2026, 6, 1, 8, 20), "Volk 02", 30, "kg"),
+        Gewicht(3, datetime(2026, 6, 1, 19, 30), "Volk 01", 33.25, "kg"),
+    ]
+
+
 def beispiel_ernten() -> list[Ernte]:
     """Erfundene Ernten; ids mit Lücken wie in "biene"."""
     return [
@@ -174,6 +182,15 @@ def beispiel_ernten() -> list[Ernte]:
               menge=15, einheit="kg"),
         Ernte(id=7, datum=date(2026, 8, 1), volk="Volk 07", honigsorte="Sommer",
               menge=10, einheit="kg"),
+    ]
+
+
+def beispiel_schleuderungen() -> list[Schleuderung]:
+    return [
+        Schleuderung(id=1, datum=date(2026, 6, 22), stand="HG", honigsorte="Frühtracht",
+                     charge="I", menge=37, wassergehalt=17.6),
+        Schleuderung(id=2, datum=date(2026, 8, 2), stand="HG & WA", honigsorte="Sommertracht",
+                     charge="II", menge=10, memo="Beide Stände gemeinsam geschleudert."),
     ]
 
 

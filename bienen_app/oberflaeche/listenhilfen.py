@@ -1,4 +1,4 @@
-"""Gemeinsame Hilfen für die Listen der Module (Zucht, Ernte & Abfüllen).
+"""Gemeinsame Hilfen für die Listen der Module Zucht und Honigverarbeitung.
 
 Die id eines Datensatzes wird in der ersten Spalte unsichtbar gemerkt
 (Qt.UserRole) und nie angezeigt.

@@ -1,15 +1,15 @@
 # Fortschritt – Bienen-App
 
-Stand: 12. Dezember 2026, Startdialog bei Datenbankfehlern ergänzt. Neueste Prüfung: alle 91 lokalen Tests bestanden. Frühere Prüfungen sind unten dokumentiert.
+Stand: 12. Dezember 2026, Modul „Gewichte“ ergänzt. Neueste Prüfung: alle 114 Tests bestanden, davon 18 mit PostgreSQL.
 Anforderungen: `bienen_app_entwurf.md`. Bedienung: `README.md`.
 Frühere Berichte unverändert archiviert in `ENTWICKLUNGSVERLAUF.md`.
 
 ## Aktueller Funktionsumfang
 
 - Lokale PySide6-Anwendung mit Modulauswahl, Menü „Module“ und parallel geöffneten Modulreitern. Je Modul höchstens ein Reiter; Modulauswahl bleibt offen. Auswahl und Sitzungsdaten bleiben beim Schließen und Wiederöffnen eines Modulreiters erhalten.
-- „Völker & Durchsichten“, „Zucht & Königinnen“ und „Ernte & Abfüllen“ sind implementiert. Keine Online-Verwaltung oder Diktateingabe.
+- „Völker & Durchsichten“, „Zucht & Königinnen“, „Ernte, Schleudern & Abfüllen“ und „Gewichte“ sind implementiert. Keine Online-Verwaltung oder Diktateingabe.
 - **Zucht & Königinnen** (seit 12. Dezember 2026, Entwurf Abschnitt 14): Unterseiten Zuchtserien und Königinnen; anzeigen, anlegen, bearbeiten, kein Löschen. Verschulen/Schlupf berechnet die Datenbank (Trigger) und die App übernimmt sie; Schaltfläche „Berechnen“ zeigt Käfigen, Zellen umsetzen und Schlupf nach dem Umlarven (Buckfast +5/+10/+11, Carnica +5/+11/+12 Tage, nach dem Rust-Programm des Nutzers) und schreibt sie in die Notiz; Warnhinweis, wenn alte gespeicherte Termine beim Speichern ersetzt würden. Name der Königin nach Anlage gesperrt. Königinnen-Liste mit Filter „Nur aktive“. Menü Strg/⌘+2.
-- **Ernte & Abfüllen** (seit 12. Dezember 2026, Entwurf Abschnitt 15): Unterseiten Ernte und Abfüllung; anzeigen, anlegen, bearbeiten, kein Löschen. `ernte`-ids aus der neuen Sequenz `ernte_seq` (12. Dezember 2026 angelegt, Entwurf Abschnitt 15). char(n)-Werte ohne Füll-Leerzeichen. Menü Strg/⌘+3.
+- **Ernte, Schleudern&Abfüllen** (Entwurf Abschnitt 15): Unterseiten Ernte, Schleuderung und Abfüllung; anzeigen, anlegen, bearbeiten, kein Löschen. char(n)-Werte ohne Füll-Leerzeichen. Menü Strg/⌘+3.
 - Übersicht aktiver Völker beider Stände, getrennte letzte Werte und Quelldaten für Sanftmut/Volksstärke, letzte reguläre Durchsicht und Königin.
 - Zuordnung wiederverwendeter Volksnamen über Name und Belegungszeitraum; fehlende Datumsangaben werden nicht geraten.
 - Durchsicht, Behandlung und Fütterung anlegen und bearbeiten; optionale Angaben, drei Zustände für Ja/Nein-Felder, gezielte Bewertungsübernahme und eingeklappte Arzneimittelangaben.
@@ -24,7 +24,7 @@ Frühere Berichte unverändert archiviert in `ENTWICKLUNGSVERLAUF.md`.
 - Neue IDs werden mit `nextval` auf freie Verwendung in der Tabellenfamilie geprüft. Dabei erhöht sich der Sequenzzähler; das gilt auch bei späterem Rollback. Keine Schemaänderung oder Änderung der Sequenzdefinition.
 - `--nur-lesen`: echte Daten laden, Änderungen nur in der Arbeitskopie. `--beispieldaten`: erfundene Daten. Beide verlieren Änderungen beim Beenden. Bei Ladefehlern fragt die App vor dem Wechsel zu Beispieldaten nach.
 - Auswahlquellen im Code: `koenigin.koenigin`, `mengeneinheit.mengeneinheit`, `stand.kuerzel`, `zuechter.kuerzel`, `paarung.art` (ohne Füll-Leerzeichen).
-- Geschrieben wird in `volk`, `durchsicht`, `behandlung`, `fuetterung`, `koenigin`, `zuchtserie`, `ernte`, `abfuellung`. Auswahlquellen zusätzlich `honigsorte` (leer), `behaelter`. Freie ids auch für `koenigin_seq`/`zuchtserie_seq`, die ebenfalls hinter den größten ids liegen.
+- Geschrieben wird in `volk`, `durchsicht`, `behandlung`, `fuetterung`, `koenigin`, `zuchtserie`, `ernte`, `schleuderung`, `abfuellung`, `gewichte`. Auswahlquellen zusätzlich `honigsorte` (leer), `behaelter`. Freie ids auch für `koenigin_seq`/`zuchtserie_seq`, die ebenfalls hinter den größten ids liegen.
 - Vereinbarter Navicat-Ablauf: App vollständig beenden, Änderungen in Navicat abschließen, App neu starten. Kein gleichzeitiges Bearbeiten; zusätzliche Konfliktprüfung und manuelles Neuladen vorerst nicht erforderlich.
 - Schreibtests erlauben ausschließlich den expliziten Namen `biene_app_test`, geprüft mit dem psycopg-Verbindungsparser vor dem ersten Verbindungsversuch; auch URLs, Anführungszeichen und Python `-O` sind abgedeckt.
 
@@ -96,7 +96,7 @@ Alle Schritte sind für den 4. Dezember 2026 dokumentiert; genaue Uhrzeiten oder
 - Gleichzeitige externe Änderungen werden nicht erkannt. Das ist bei dem vereinbarten getrennten Navicat-Ablauf bewusst akzeptiert.
 - Seit dem 4. Dezember 2026 gibt es eine Git-Versionsverwaltung (erster Commit). Für die Zeit davor lässt sich die Vollständigkeit einzelner Codeänderungen nicht belegen. Im ersten Commit lagen auch Zwischendateien (`__pycache__`, `.DS_Store`); eine `.gitignore` wurde am 12. Dezember 2026 ergänzt und die Zwischendateien mit `git rm --cached` aus dem Index genommen (Sicherheitsprüfung).
 - Zucht – Datenbefunde (lesend, 12. Dezember 2026, nicht verändert): 4 doppelte Königinnennamen (z. B. „Schell F1“, „Eggert F0“); Königin „Schell Carnica  F1“ (doppeltes Leerzeichen, Volk 02) passt nicht genau zu `volk.koenigin` „Schell Carnica F1“; Rasse „Buckafst“ (Tippfehler) bei einer Königin; Zuchtserie „10“: Datum 23.06.2024, laut Notiz aber Start am 03.07.2024 – beim nächsten Speichern würde der Schlupf auf 04.07.2024 berechnet (Maske warnt).
-- Ernte & Abfüllen – offene Fragen: Sollen die Honigsorten vereinheitlicht und in der Tabelle `honigsorte` gepflegt werden (derzeit „Früh/Sommer“ bei Ernte, „Frühtracht/Sommertracht“ bei Abfüllung)? Ist der Wassergehalt in Prozent? Soll auch `schleuderung` (23 Datensätze) ins Modul?
+- Ernte, Schleudern&Abfüllen – offene Fragen: Sollen die Honigsorten vereinheitlicht und in der Tabelle `honigsorte` gepflegt werden? Ist der Wassergehalt in Prozent? Die Schleudermenge hat keine eigene Einheitenspalte und wird ohne Einheit angezeigt.
 - Zucht – offene Fragen: Sollen `koenigin.volk` und `volk.koenigin` künftig abgeglichen werden? Bestätigung der vorläufigen Entscheidungen (Name gesperrt, Pflichtangaben) aus Entwurf Abschnitt 14.
 
 ## Ergänzende Projektanalyse mit Codex (12. Dezember 2026)
@@ -350,6 +350,18 @@ Punkt 9 aus `toto.md`, Variante D: Die Behandlungsmaske bleibt in ihrer bisherig
 
 - `main.py`: „Erneut versuchen“ behält den Betriebsmodus bei. „Beispieldaten verwenden“ öffnet die flüchtige Arbeitskopie. „Beenden“, Escape und Schließen brechen den Start ab. Unbeaufsichtigte Bildschirmfotos melden Ladefehler ohne Dialog.
 - Drei neue Qt-Tests mit simulierten Ladefehlern prüfen die Dialogauswahl, beide Betriebsarten beim erneuten Versuch und das Schließen des Fensters. Alle 91 lokalen Tests und `git diff --check` bestanden.
+
+## Schleuderungen (12. Dezember 2026)
+
+- Modul in „Ernte, Schleudern&Abfüllen“ umbenannt. Neuer mittlerer Reiter „Schleuderung“ mit Liste, Neuanlage, Bearbeitung und Beispieldaten. Auswahl aus Standkürzeln und historischen Kombinationen. Vorherige Sicherung `sicherungen/biene_vor_schleuderung_2026-12-12.dump` erstellt und Inhaltsverzeichnis geprüft (31 Tabellen mit Daten).
+- `public.schleuderung` in beiden Datenbanken geprüft. In `biene` 23 Datensätze, höchste ID 23, Sequenzstand 1. Die App sucht freie IDs mit der bestehenden Sequenz. Keine Schemaänderung.
+- Alle 110 Tests bestanden, 0 übersprungen (93 lokal, 6 Lesetests, 11 Schreibtests ausschließlich in `biene_app_test`). Nach dem Aufräumen wieder 23 Schleuderungen in der Testkopie. Alle 23 produktiven Schleuderungen über die Maske in einer Nur-Lese-Arbeitskopie gespeichert und auf unveränderte Feldwerte geprüft.
+
+## Gewichte (12. Dezember 2026)
+
+- Viertes Modul mit Volksfilter, Neuanlage und Bearbeitung. Sicherung `sicherungen/biene_vor_gewichte_2026-12-12.dump` erstellt und den Eintrag für `gewichte` im Archivverzeichnis geprüft.
+- In der Nur-Lese-Ansicht 19.646 Messungen für neun Volksnamen angezeigt. Die Tabelle formatiert Zellen erst auf Anfrage.
+- Alle 114 Tests bestanden, 0 übersprungen. 96 lokale Tests, 6 PostgreSQL-Lesetests und 12 Schreibtests ausschließlich in `biene_app_test`. Der neue Schreibtest prüft auch den Erhalt der Mikrosekunden nach einer Gewichtskorrektur.
 
 ## Nächster Schritt
 

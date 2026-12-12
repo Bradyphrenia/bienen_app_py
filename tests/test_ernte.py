@@ -1,4 +1,4 @@
-"""Modul „Ernte & Abfüllen“: Arbeitskopie und Masken – ohne Datenbank.
+"""Modul „Ernte, Schleudern & Abfüllen“: Arbeitskopie und Masken – ohne Datenbank.
 
 Start: .venv/bin/python -m unittest discover -s tests -p test_ernte.py -v
 """
@@ -19,7 +19,8 @@ from PySide6.QtWidgets import QApplication, QMessageBox  # noqa: E402
 
 from bienen_app.datenzugriff import BeispielDatenquelle, SpeicherFehler  # noqa: E402
 from bienen_app.oberflaeche.ernte import ErnteModul  # noqa: E402
-from bienen_app.oberflaeche.ernte_masken import AbfuellungMaske, ErnteMaske  # noqa: E402
+from bienen_app.oberflaeche.ernte_masken import (AbfuellungMaske, ErnteMaske,  # noqa: E402
+                                               SchleuderungMaske)
 from bienen_app.oberflaeche.hauptfenster import Hauptfenster  # noqa: E402
 
 app = QApplication.instance() or QApplication([])
@@ -40,6 +41,10 @@ class ArbeitskopieTests(unittest.TestCase):
         with self.assertRaises(SpeicherFehler):
             self.daten.ernte_anlegen({"volk": "Volk 01"})
         with self.assertRaises(SpeicherFehler):
+            self.daten.schleuderung_anlegen({"charge": "II"})
+        with self.assertRaises(SpeicherFehler):
+            self.daten.schleuderung_aendern(1, {"datum": None})
+        with self.assertRaises(SpeicherFehler):
             self.daten.abfuellung_anlegen({"charge": "III"})
         with self.assertRaises(SpeicherFehler):
             self.daten.abfuellung_aendern(1, {"datum": None})
@@ -51,6 +56,9 @@ class ArbeitskopieTests(unittest.TestCase):
 
     def test_auswahllisten_je_tabelle(self) -> None:
         self.assertEqual(self.daten.ernte_honigsorten(), ["Früh", "Sommer"])
+        self.assertEqual(self.daten.schleuderung_honigsorten(), ["Frühtracht", "Sommertracht"])
+        self.assertIn("HG & WA", self.daten.schleuderung_staende())
+        self.assertNotIn("HG & WA", self.daten.staende())
         self.assertEqual(self.daten.abfuellung_honigsorten(), ["Frühtracht"])
         self.assertIn("kg", self.daten.ernte_einheiten())
         self.assertIn("Hobbock 22 kg", self.daten.honigbehaelter())
@@ -112,16 +120,58 @@ class MaskenTests(unittest.TestCase):
             warnung.assert_called_once()
         self.assertEqual(self.daten.abfuellung_laden(1).wassergehalt, 17.6)
 
+    def test_schleuderung_anlegen_und_bearbeiten(self) -> None:
+        maske = SchleuderungMaske(self.daten)
+        self.assertEqual(maske.felder["datum"].wert(), date.today())
+        maske.felder["datum"].setze_wert(date(2026, 9, 1))
+        maske.felder["stand"].setze_wert("HG & WA")
+        maske.felder["honigsorte"].setze_wert("Sommertracht")
+        maske.felder["charge"].setText("III")
+        maske.felder["menge"].setText("23")
+        maske.felder["wassergehalt"].setText("17,3")
+        maske.felder["memo"].setze_wert("Beide Stände")
+        maske._speichern()
+        neu = self.daten.schleuderungen_liste()[0]
+        self.assertEqual((neu.stand, neu.honigsorte, neu.charge, neu.menge, neu.wassergehalt),
+                         ("HG & WA", "Sommertracht", "III", 23, 17.3))
+        seite = ErnteModul(self.daten)
+        tabelle = seite.schleuderungen.tabelle
+        self.assertEqual(tabelle.item(0, 5).text(), "17,3 %")
+        tabelle.selectRow(0)
+        maske = SchleuderungMaske(self.daten, neu)
+        maske.felder["datum"].setze_wert(date(2025, 1, 1))
+        maske._speichern()
+        seite.aktualisieren()
+        self.assertEqual(tabelle.currentRow(), 2)
+        self.assertEqual(self.daten.schleuderung_laden(neu.id).memo, "Beide Stände")
+
+    def test_schleuderung_ungueltige_angaben_und_abbruch(self) -> None:
+        vorher = self.daten.schleuderung_laden(2)
+        maske = SchleuderungMaske(self.daten, vorher)
+        for feld, text in (("menge", "32768"), ("wassergehalt", "101")):
+            with patch.object(QMessageBox, "warning") as warnung:
+                maske.felder[feld].setText(text)
+                maske._speichern()
+                warnung.assert_called_once()
+            maske.felder[feld].clear()
+        with patch.object(QMessageBox, "question", return_value=QMessageBox.Yes) as frage:
+            maske.reject()
+            frage.assert_called_once()
+        self.assertEqual(self.daten.schleuderung_laden(2), vorher)
+
     def test_modul_listen_und_hauptmenue(self) -> None:
         modul = ErnteModul(self.daten)
+        self.assertEqual([modul.unterseiten.tabText(i) for i in range(modul.unterseiten.count())],
+                         ["Ernte", "Schleuderung", "Abfüllung"])
         self.assertEqual(modul.ernten.tabelle.rowCount(), 4)
         self.assertEqual(modul.abfuellungen.tabelle.item(0, 5).text(), "—")
         self.assertEqual(modul.abfuellungen.tabelle.item(1, 5).text(), "17,6 %")
         fenster = Hauptfenster(self.daten)
-        self.assertEqual(fenster.ernte_knopf.text(), "Ernte && Abfüllen")
+        self.assertEqual(fenster.ernte_knopf.text(), "Ernte, Schleudern && Abfüllen")
+        self.assertEqual(fenster.aktion_ernte.text(), fenster.ernte_knopf.text())
         fenster.aktion_ernte.trigger()
         self.assertIs(fenster.seiten.currentWidget(), fenster.ernte)
-        self.assertIn("Ernte & Abfüllen", fenster.windowTitle())
+        self.assertIn("Ernte, Schleudern & Abfüllen", fenster.windowTitle())
 
 
 if __name__ == "__main__":

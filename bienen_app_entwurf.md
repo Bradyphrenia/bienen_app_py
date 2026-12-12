@@ -1,13 +1,13 @@
 # Bienen-App – Entwicklungsgrundlage
 
-Stand: 12. Dezember 2026. Konsolidierte Anforderungen für die inzwischen implementierte erste Desktop-Version; Module „Zucht & Königinnen“ (Abschnitt 14) und „Ernte & Abfüllen“ (Abschnitt 15) ergänzt. Die ursprüngliche Datenbankaufnahme war ausschließlich lesend; inzwischen ist Speichern aus den Masken gemäß der in Abschnitt 12 dokumentierten Freigabe implementiert. Aktueller Umsetzungs- und Prüfstand: `FORTSCHRITT.md`; frühere Berichte: `ENTWICKLUNGSVERLAUF.md`.
+Stand: 12. Dezember 2026. Konsolidierte Anforderungen für die inzwischen implementierte erste Desktop-Version; Module „Zucht & Königinnen“ (Abschnitt 14) und „Ernte, Schleudern&Abfüllen“ (Abschnitt 15) ergänzt. Die ursprüngliche Datenbankaufnahme war ausschließlich lesend; inzwischen ist Speichern aus den Masken gemäß der in Abschnitt 12 dokumentierten Freigabe implementiert. Aktueller Umsetzungs- und Prüfstand: `FORTSCHRITT.md`; frühere Berichte: `ENTWICKLUNGSVERLAUF.md`.
 
 ## 1. Ziel und Rahmen
 
 - Persönliche Anwendung für die eigene Imkerei, keine Verwaltung fremder Bestände.
 - Erste Version: Völker/Beuten verwalten sowie Durchsichten, Behandlungen und Fütterungen erfassen und korrigieren.
 - Modul „Zucht & Königinnen“ (beauftragt am 12. Dezember 2026): Zuchtserien und Königinnen anzeigen, anlegen und bearbeiten (Abschnitt 14).
-- Modul „Ernte & Abfüllen“ (beauftragt am 12. Dezember 2026): Ernten und Abfüllungen anzeigen, anlegen und bearbeiten (Abschnitt 15).
+- Modul „Ernte, Schleudern&Abfüllen“ (12. Dezember 2026): Ernten, Schleuderungen und Abfüllungen anzeigen, anlegen und bearbeiten (Abschnitt 15).
 - Desktop-Anwendung für Maus und Tastatur, vorgesehen mit PySide6. Keine mobile Oberfläche erforderlich.
 - Üblicherweise etwa acht aktive Völker an zwei Ständen.
 - Keine eigene Benutzerverwaltung.
@@ -27,20 +27,20 @@ Anwendung und Schreibtests geben bei allen Zugriffen auf Tabellen und Sequenzen 
 
 | Tabelle | Einordnung für das Frontend (Stand 4. Dezember 2026) | Erbt von |
 |---|---|---|
-| abfuellung | Modul **Ernte & Abfüllen**, Unterseite Abfüllung; lesen und speichern (anlegen, bearbeiten; kein Löschen) | — |
+| abfuellung | Modul **Ernte, Schleudern&Abfüllen**, Unterseite Abfüllung; lesen und speichern (anlegen, bearbeiten; kein Löschen) | — |
 | adresse | Späterer Umfang offen | — |
 | arbeiten | Späterer Umfang offen | — |
-| behaelter | Auswahlquelle „Behälter“ im Modul Ernte & Abfüllen (Spalte `honigbehaelter`); nur lesen | — |
+| behaelter | Auswahlquelle „Behälter“ bei Abfüllungen (Spalte `honigbehaelter`); nur lesen | — |
 | behandlung | Erste Version – Maske **Behandlung**; lesen und speichern | durchsicht |
 | bilder | Späterer Umfang offen | — |
 | durchsicht | Erste Version – Maske **Durchsicht**; reguläre Durchsichten über `ONLY`; lesen und speichern | — |
 | ereignisse | Späterer Umfang offen | — |
-| ernte | Modul **Ernte & Abfüllen**, Unterseite Ernte; lesen und speichern (anlegen, bearbeiten; kein Löschen). Seit 12. Dezember 2026 Sequenz `ernte_seq` (Abschnitt 15) | — |
+| ernte | Modul **Ernte, Schleudern&Abfüllen**, Unterseite Ernte; lesen und speichern (anlegen, bearbeiten; kein Löschen). Seit 12. Dezember 2026 Sequenz `ernte_seq` (Abschnitt 15) | — |
 | fuetterung | Erste Version – Maske **Fütterung**; lesen und speichern | durchsicht |
-| gewichte | Späterer Umfang offen | — |
+| gewichte | Modul **Gewichte**; anzeigen, anlegen und bearbeiten (Abschnitt 16) | — |
 | harvests | Inaktiv, ausgeschlossen | — |
 | hives | Inaktiv, ausgeschlossen | — |
-| honigsorte | Auswahlquelle „Honigsorte“ im Modul Ernte & Abfüllen; nur lesen (derzeit leer) | — |
+| honigsorte | Auswahlquelle „Honigsorte“ im Modul Ernte, Schleudern&Abfüllen; nur lesen (derzeit leer) | — |
 | inspections | Inaktiv, ausgeschlossen | — |
 | koenigin | Modul **Zucht & Königinnen**, Unterseite Königinnen; lesen und speichern (anlegen, bearbeiten; kein Löschen). Zugleich Auswahlquelle „Zugeordnete Königin“ (Spalte `koenigin`) | — |
 | kontakt | Späterer Umfang offen | — |
@@ -48,7 +48,7 @@ Anwendung und Schreibtests geben bei allen Zugriffen auf Tabellen und Sequenzen 
 | mengeneinheit | Auswahlquelle „Mengeneinheit“ (Spalte `mengeneinheit`); nur lesen | — |
 | paarung | Auswahlquelle „Art der Paarung“ im Modul Zucht & Königinnen (Spalte `art`); nur lesen | — |
 | queens | Inaktiv, ausgeschlossen | — |
-| schleuderung | Späterer Umfang offen | — |
+| schleuderung | Modul **Ernte, Schleudern&Abfüllen**, Unterseite Schleuderung; lesen und speichern (anlegen, bearbeiten; kein Löschen) | — |
 | sensor_temp | Inaktiv, ausgeschlossen | — |
 | stand | Auswahlquelle „Stand“ (Spalte `kuerzel`, passt zu `volk.stand`); nur lesen | adresse |
 | stock | Historische Messstudie, ausgeschlossen | — |
@@ -59,7 +59,7 @@ Anwendung und Schreibtests geben bei allen Zugriffen auf Tabellen und Sequenzen 
 | zuchtserie | Modul **Zucht & Königinnen**, Unterseite Zuchtserien; lesen und speichern (anlegen, bearbeiten; kein Löschen). Trigger berechnet Termine | — |
 | zuechter | Auswahlquelle „Züchter“ im Modul Zucht & Königinnen (Spalte `kuerzel`); nur lesen | kontakt, adresse |
 
-Sieben Tabellen sind ausdrücklich ausgeschlossen, bleiben aber unverändert erhalten. Die App schreibt nur in `volk`, `durchsicht`, `behandlung`, `fuetterung` und – seit den Modulen „Zucht & Königinnen“ und „Ernte & Abfüllen“ – `koenigin`, `zuchtserie`, `ernte` und `abfuellung`; alle anderen Tabellen werden höchstens gelesen. Die übrigen Tabellen sind nicht automatisch alle Bestandteil der ersten Version. Die neun Vererbungsbeziehungen bei sechs Kindtabellen wurden vom Nutzer bestätigt.
+Sieben Tabellen sind ausdrücklich ausgeschlossen, bleiben aber unverändert erhalten. Die App schreibt nur in `volk`, `durchsicht`, `behandlung`, `fuetterung`, `koenigin`, `zuchtserie`, `ernte`, `schleuderung`, `abfuellung` und `gewichte`; alle anderen Tabellen werden höchstens gelesen. Die übrigen Tabellen sind nicht automatisch alle Bestandteil der ersten Version. Die neun Vererbungsbeziehungen bei sechs Kindtabellen wurden vom Nutzer bestätigt.
 
 ## 3. Völker und Standplätze
 
@@ -83,12 +83,13 @@ Die Datumsgrenzen sind einschließend (vom Nutzer bestätigt, 12. Dezember 2026)
 - Die Anwendung startet mit einer übergeordneten Modulauswahl.
 - **Völker & Durchsichten** öffnet die bestehende Völkerübersicht im selben Fenster (seit dem Menü „Module“ als eigener Reiter).
 - **Zucht & Königinnen** öffnet das Modul mit den Unterseiten Zuchtserien und Königinnen (Abschnitt 14). Bis zum 12. Dezember 2026 war es der deaktivierte Platzhalter „Zucht – später verfügbar“. Name der Schaltfläche vom Nutzer gewünscht.
-- **Ernte & Abfüllen** öffnet das Modul mit den Unterseiten Ernte und Abfüllung (Abschnitt 15; vom Nutzer gewünscht am 12. Dezember 2026).
+- **Ernte, Schleudern&Abfüllen** öffnet das Modul mit den Unterseiten Ernte, Schleuderung und Abfüllung (Abschnitt 15).
+- **Gewichte** öffnet die Messungen aller Völker (Strg/⌘+4, Abschnitt 16).
 - Weitere Module können später ergänzt werden; keine weiteren Module ohne Abstimmung implementieren.
 - Aus der Völkerübersicht führt **Modulauswahl** zurück zur Startseite. Auswahl und bereits gespeicherte Daten der laufenden Sitzung bleiben erhalten.
 - Speichern einer Durchsicht, Behandlung oder Fütterung führt weiterhin zurück zur Völkerübersicht, nicht zur Modulauswahl.
 - Verschwindet das ausgewählte Volk oder die ausgewählte Königin aus der Liste, wird die Auswahl aufgehoben und die Modulauswahl angezeigt. Bleibt der Datensatz sichtbar, bleibt er ausgewählt.
-- **Menü „Module“ (vom Nutzer gewünscht, 4. Dezember 2026):** Über eine Menüleiste lassen sich die Module jederzeit aufrufen, ohne Umweg über die Modulauswahl. Geöffnete Module erscheinen als Reiter nebeneinander und bleiben parallel geöffnet; die Modulauswahl ist ebenfalls ein Reiter und bleibt immer offen. Einträge: Modulauswahl (Strg/⌘+0), Völker & Durchsichten (Strg/⌘+1), Zucht & Königinnen (Strg/⌘+2), Ernte & Abfüllen (Strg/⌘+3), Modul schließen (Strg/⌘+W), Beenden. Ein geschlossenes Modul behält beim erneuten Öffnen Auswahl und Daten der laufenden Sitzung. Auf macOS erscheint das Menü in der Menüleiste oben am Bildschirm.
+- **Menü „Module“ (vom Nutzer gewünscht, 4. Dezember 2026):** Über eine Menüleiste lassen sich die Module jederzeit aufrufen, ohne Umweg über die Modulauswahl. Geöffnete Module erscheinen als Reiter nebeneinander und bleiben parallel geöffnet; die Modulauswahl ist ebenfalls ein Reiter und bleibt immer offen. Einträge: Modulauswahl (Strg/⌘+0), Völker & Durchsichten (Strg/⌘+1), Zucht & Königinnen (Strg/⌘+2), Ernte, Schleudern&Abfüllen (Strg/⌘+3), Modul schließen (Strg/⌘+W), Beenden. Ein geschlossenes Modul behält beim erneuten Öffnen Auswahl und Daten der laufenden Sitzung. Auf macOS erscheint das Menü in der Menüleiste oben am Bildschirm.
 
 
 - Gemeinsame Übersicht aller aktiven Völker beider Stände, mit Standortangabe.
@@ -469,13 +470,12 @@ Nur `id` ist `NOT NULL` (Primärschlüssel, Sequenz `koenigin_seq`). `status` ha
 - **Keine Synchronisierung** zwischen `koenigin.volk` (wo die Königin sitzt) und `volk.koenigin` (zugeordnete Königin). Beide werden unabhängig gepflegt.
 - Neue Rassen, Zeichnungsfarben, Paarungsarten und Züchter werden über Navicat gepflegt; danach die App neu starten.
 
-## 15. Modul „Ernte & Abfüllen“
+## 15. Modul „Ernte, Schleudern&Abfüllen“
 
 Vom Nutzer gewünscht am 12. Dezember 2026: „einen Button ‚Ernte & Abfüllen‘ mit der Pflege der gleichnamigen Tabellen ins Hauptmenü einfügen“. Umfang wie bei „Zucht & Königinnen“: anzeigen, anlegen, bearbeiten, kein Löschen. Speichern schreibt in die Datenbank (Freigabe Abschnitt 12); mit `--nur-lesen` nur in die Arbeitskopie. Vorher angelegte Sicherung: `sicherungen/biene_vor_ernte_2026-12-12.dump` (31 Tabellen).
 
-- Modulauswahl: Schaltfläche **Ernte & Abfüllen**; Menü „Module“: **Ernte & Abfüllen** (Strg/⌘+3).
-- Zwei Unterseiten **Ernte** und **Abfüllung**, jeweils neueste zuerst; „Neue …“ oben rechts, „… bearbeiten“ unten oder Doppelklick.
-- Die Tabelle `schleuderung` gehört nicht zu diesem Auftrag und bleibt unberührt.
+- Modulauswahl und Menü „Module“: **Ernte, Schleudern&Abfüllen** (Strg/⌘+3).
+- Drei Unterseiten **Ernte**, **Schleuderung** und **Abfüllung**, jeweils neueste zuerst; „Neue …“ oben rechts, „… bearbeiten“ unten oder Doppelklick.
 
 ### Geprüfte Felder `ernte` (gelesen am 12. Dezember 2026)
 
@@ -489,6 +489,21 @@ Nur `id` ist `NOT NULL` (Primärschlüssel). Keine Fremdschlüssel, keine Trigge
 | honigsorte | char(30) | Honigsorte · Auswahl (Tabelle `honigsorte` plus vorhandene Werte in `ernte`) |
 | menge | integer | Menge · ganze Zahl |
 | einheit | char(20) | Einheit · Auswahl (Tabelle `mengeneinheit` plus vorhandene Werte); bei Neuanlage „kg“ vorgeschlagen |
+
+### Geprüfte Felder `schleuderung` (12. Dezember 2026)
+
+Erweiterung auf Nutzerwunsch. Vorherige Sicherung: `sicherungen/biene_vor_schleuderung_2026-12-12.dump`. Nur `id` ist in PostgreSQL `NOT NULL`.
+
+| Feld | PostgreSQL-Typ | Maske |
+|---|---|---|
+| id | integer; `schleuderung_seq` | nächste freie ID, nicht angezeigt |
+| datum | date | Pflicht, bei Neuanlage heute |
+| stand | char(30) | Standkürzel plus vorhandene Werte aus `schleuderung`, auch Kombinationen |
+| honigsorte | char(30) | Tabelle `honigsorte` plus vorhandene Sorten aus `schleuderung` |
+| charge | char(10) | Freitext, maximal 10 Zeichen |
+| menge | smallint | Ganze Zahl 0–32767, keine Einheitenspalte |
+| wassergehalt | real | Prozent mit Dezimalkomma wie bei Abfüllungen |
+| memo | text | Notiz |
 
 ### Geprüfte Felder `abfuellung` (gelesen am 12. Dezember 2026)
 
@@ -507,9 +522,21 @@ Nur `id` ist `NOT NULL` (Primärschlüssel, Sequenz `abfuellung_seq`). Keine Fre
 ### Entscheidungen (vorläufig, umkehrbar)
 
 - **char(n)-Spalten:** PostgreSQL füllt sie mit Leerzeichen auf. Die App liest sie ohne diese Leerzeichen; beim Speichern füllt PostgreSQL wieder auf, der gespeicherte Wert bleibt gleich.
-- **Honigsorten getrennt je Tabelle:** Die Tabelle `honigsorte` ist leer, und die Daten benennen die Sorten verschieden (Ernte: „Früh“, „Sommer“; Abfüllung: „Frühtracht“, „Sommertracht“). Jede Maske bietet deshalb die Tabelle `honigsorte` plus die in ihrer eigenen Tabelle vorhandenen Werte an. Neue Sorten am besten in der Tabelle `honigsorte` über Navicat anlegen; dann erscheinen sie in beiden Masken.
+- **Honigsorten getrennt je Tabelle:** Die Tabelle `honigsorte` ist leer, und die Daten benennen die Sorten verschieden (Ernte: „Früh“, „Sommer“; Schleuderung und Abfüllung: „Frühtracht“, „Sommertracht“). Jede Maske bietet deshalb die Tabelle `honigsorte` plus die in ihrer eigenen Tabelle vorhandenen Werte an. Neue Sorten in der Tabelle `honigsorte` über Navicat anlegen; dann erscheinen sie nach Neustart in allen drei Masken.
 - **Sequenz `ernte_seq`** (Vorschlag des Nutzers, von ihm ausdrücklich erlaubt; am 12. Dezember 2026 angelegt; erste Strukturänderung an `biene`): erst in `biene_app_test`, dann in `biene`, vorher Sicherung `sicherungen/biene_vor_ernte_seq_2026-12-12.dump`. Gestartet bei der größten id (45), `OWNED BY ernte.id`, Vorgabewert der Spalte `id`. Vorhandene Daten unverändert. Rückgängig: `ALTER TABLE ernte ALTER COLUMN id DROP DEFAULT; DROP SEQUENCE ernte_seq;` – danach kann die App keine Ernten mehr anlegen, bis der frühere Weg (größte id + 1) wieder eingebaut ist. Eine neu angelegte Testkopie (`pg_dump` von `biene`) enthält die Sequenz automatisch.
 - **Freie ids:** `ernte_seq` und `abfuellung_seq` (1, größte id 25) – wie bei den anderen Tabellen sucht die App per `nextval` eine freie id.
 - **Pflichtangabe:** nur das Datum (wie bei Durchsichten). Wassergehalt wird als Prozent angezeigt (Annahme aus den Werten 17,6 und 19,5).
 - Neue Behälter, Einheiten und Honigsorten werden über Navicat gepflegt; danach die App neu starten.
+
+## 16. Modul „Gewichte“
+
+Vierte Schaltfläche und Menü „Module“ (Strg/⌘+4). Die Liste zeigt die neuesten Messungen zuerst, bei gleichem Zeitpunkt die höhere ID zuerst. Der Filter enthält die Volksnamen aus `public.gewichte`. Beim Anlegen wird ein gefiltertes Volk vorbelegt. Nach dem Speichern bleibt die Messung ausgewählt. Kein Löschen.
+
+| Feld | PostgreSQL-Typ | Maske |
+|---|---|---|
+| id | integer | `nextval('public.gewichte_seq')` wie beim Spaltenstandard für externe Einträge, nicht angezeigt |
+| datum | timestamp(6) ohne Zeitzone | Pflicht, Datum und Uhrzeit mit Sekunden, bei Neuanlage jetzt; vorhandene Mikrosekunden bleiben erhalten |
+| volk | varchar(30) | Pflicht, Volksauswahl; historische Namen bleiben erhalten |
+| gewicht | real | Pflicht, ab 0, Dezimalkomma |
+| einheit | varchar(30) | Freitext, bei Neuanlage `kg` |
 

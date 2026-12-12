@@ -1,7 +1,6 @@
-"""Masken für Ernte und Abfüllung – Neuanlage und Korrektur.
+"""Masken für Ernte, Schleuderung und Abfüllung – Neuanlage und Korrektur.
 
-Felder werden hier und in ``modelle.ERNTE_FELDER`` bzw.
-``modelle.ABFUELLUNG_FELDER`` geändert. Beide Masken folgen demselben
+Felder werden hier und in den Feldlisten in ``modelle.py`` geändert. Alle Masken folgen demselben
 Muster wie die Volkmaske: Speichern prüft, Abbrechen fragt bei Änderungen nach.
 """
 
@@ -13,9 +12,11 @@ from PySide6.QtWidgets import (QDialog, QDialogButtonBox, QFormLayout, QMessageB
                                QVBoxLayout, QWidget)
 
 from ..datenzugriff import BeispielDatenquelle, SpeicherFehler
-from ..modelle import ABFUELLUNG_FELDER, ERNTE_FELDER, Abfuellung, Ernte
+from ..modelle import (ABFUELLUNG_FELDER, ERNTE_FELDER, SCHLEUDERUNG_FELDER,
+                       Abfuellung, Ernte, Schleuderung)
 from .eingabefelder import (EingabeFehler, AuswahlFeld, DatumFeld, GanzzahlFeld,
                             KommazahlFeld, TextFeld)
+from .eintrag_maske import MemoFeld
 
 log = logging.getLogger(__name__)
 
@@ -104,6 +105,35 @@ class ErnteMaske(_Maske):
             self.daten.ernte_anlegen(werte)
         else:
             self.daten.ernte_aendern(self.ernte.id, werte)
+
+
+class SchleuderungMaske(_Maske):
+    def __init__(self, daten: BeispielDatenquelle, schleuderung: Schleuderung | None = None,
+                 parent: QWidget | None = None) -> None:
+        super().__init__(parent)
+        self.daten = daten
+        self.schleuderung = schleuderung
+        self.setWindowTitle("Schleuderung bearbeiten" if schleuderung else "Neue Schleuderung")
+        self.setMinimumWidth(440)
+        self.felder = {
+            "datum": DatumFeld(),
+            "stand": AuswahlFeld(daten.schleuderung_staende()),
+            "honigsorte": AuswahlFeld(daten.schleuderung_honigsorten()),
+            "charge": TextFeld(max_laenge=10),
+            "menge": GanzzahlFeld(maximum=32767),
+            "wassergehalt": KommazahlFeld(maximum=100, bezeichnung="Wassergehalt"),
+            "memo": MemoFeld(),
+        }
+        self._aufbauen([("datum", "Datum"), ("stand", "Stand"),
+                        ("honigsorte", "Honigsorte"), ("charge", "Charge"),
+                        ("menge", "Menge"), ("wassergehalt", "Wassergehalt (%)"),
+                        ("memo", "Notiz")], schleuderung, SCHLEUDERUNG_FELDER)
+
+    def _sichern(self, werte: dict) -> None:
+        if self.schleuderung is None:
+            self.daten.schleuderung_anlegen(werte)
+        else:
+            self.daten.schleuderung_aendern(self.schleuderung.id, werte)
 
 
 class AbfuellungMaske(_Maske):

@@ -16,14 +16,15 @@ import copy
 import logging
 from contextlib import contextmanager
 from dataclasses import fields
-from datetime import date
+from datetime import date, datetime
+from math import isfinite
 
 from . import beispieldaten
 from .biene_lesen import Datenbestand
 from .modelle import (ABFUELLUNG_FELDER, BEHANDLUNG, DURCHSICHT, ERNTE_FELDER,
                       FUETTERUNG, KOENIGIN_FELDER, VOLK_FELDER, ZUCHTSERIE_FELDER,
-                      Abfuellung, Eintrag, Ernte, Koenigin, Volk, Zuchtserie,
-                      felder_der_art)
+                      SCHLEUDERUNG_FELDER, Abfuellung, Eintrag, Ernte, Koenigin,
+                      GEWICHT_FELDER, Gewicht, Schleuderung, Volk, Zuchtserie, felder_der_art)
 from .regeln import bewertung_pruefen, ist_aktiv, zuchtdatum_pruefen, zuchttermine
 
 KOENIGIN_STATUS = ["aktiv", "inaktiv"]
@@ -61,6 +62,8 @@ class BeispielDatenquelle:
                 zuechter=beispieldaten.beispiel_zuechter(),
                 paarungsarten=beispieldaten.beispiel_paarungsarten(),
                 ernten=beispieldaten.beispiel_ernten(),
+                gewichte=beispieldaten.beispiel_gewichte(),
+                schleuderungen=beispieldaten.beispiel_schleuderungen(),
                 abfuellungen=beispieldaten.beispiel_abfuellungen(),
                 honigsorten=beispieldaten.beispiel_honigsorten(),
                 behaelter=beispieldaten.beispiel_behaelter(),
@@ -78,6 +81,8 @@ class BeispielDatenquelle:
         self._zuechter = bestand.zuechter
         self._paarungsarten = bestand.paarungsarten
         self._ernten: list[Ernte] = bestand.ernten
+        self._gewichte = bestand.gewichte
+        self._schleuderungen = bestand.schleuderungen
         self._abfuellungen: list[Abfuellung] = bestand.abfuellungen
         self._honigsorten = bestand.honigsorten
         self._behaelter = bestand.behaelter
@@ -88,6 +93,7 @@ class BeispielDatenquelle:
         self._koenigin_seq = max((k.id for k in self._koenigin_datensaetze), default=0)
         self._zuchtserie_seq = max((z.id for z in self._zuchtserien), default=0)
         self._ernte_id = max((e.id for e in self._ernten), default=0)
+        self._schleuderung_seq = max((s.id for s in self._schleuderungen), default=0)
         self._abfuellung_seq = max((a.id for a in self._abfuellungen), default=0)
 
     # ------------------------------------------------------------------
@@ -431,7 +437,38 @@ class BeispielDatenquelle:
         return KOENIGIN_STATUS + sorted(vorhandene - set(KOENIGIN_STATUS))
 
     # ------------------------------------------------------------------
-    # Modul „Ernte & Abfüllen“
+    # Modul „Gewichte“
+    def gewichte_liste(self) -> list[Gewicht]:
+        return self._neueste_zuerst([copy.copy(g) for g in self._gewichte])
+
+    def gewicht_laden(self, gewicht_id: int) -> Gewicht:
+        return copy.copy(self._finden(self._gewichte, gewicht_id, "Gewicht"))
+
+    @staticmethod
+    def _gewicht_pruefen(werte: dict, neu: bool) -> None:
+        if (neu or "datum" in werte) and not isinstance(werte.get("datum"), datetime):
+            raise SpeicherFehler("Bitte Datum und Uhrzeit angeben.")
+        if (neu or "volk" in werte) and not werte.get("volk"):
+            raise SpeicherFehler("Bitte ein Volk auswählen.")
+        if neu or "gewicht" in werte:
+            wert = werte.get("gewicht")
+            if wert is None or not isfinite(wert) or wert < 0:
+                raise SpeicherFehler("Bitte ein Gewicht ab 0 angeben.")
+
+    def gewicht_anlegen(self, werte: dict) -> int:
+        self._gewicht_pruefen(werte, neu=True)
+        neu = max((g.id for g in self._gewichte), default=0) + 1
+        self._gewichte.append(Gewicht(neu, **{f: werte.get(f) for f in GEWICHT_FELDER}))
+        return neu
+
+    def gewicht_aendern(self, gewicht_id: int, werte: dict) -> None:
+        self._gewicht_pruefen(werte, neu=False)
+        messung = self._finden(self._gewichte, gewicht_id, "Gewicht")
+        for feld in GEWICHT_FELDER:
+            if feld in werte:
+                setattr(messung, feld, werte[feld])
+
+    # Modul „Ernte, Schleudern & Abfüllen“
     # ------------------------------------------------------------------
     @staticmethod
     def _neueste_zuerst(liste: list) -> list:
@@ -459,6 +496,26 @@ class BeispielDatenquelle:
         for name in ERNTE_FELDER:
             if name in werte:
                 setattr(ernte, name, werte[name])
+
+    def schleuderungen_liste(self) -> list[Schleuderung]:
+        return self._neueste_zuerst([copy.copy(s) for s in self._schleuderungen])
+
+    def schleuderung_laden(self, schleuderung_id: int) -> Schleuderung:
+        return copy.copy(self._finden(self._schleuderungen, schleuderung_id, "Schleuderung"))
+
+    def schleuderung_anlegen(self, werte: dict) -> int:
+        self._datum_pruefen(werte, neu=True)
+        self._schleuderung_seq += 1
+        self._schleuderungen.append(Schleuderung(
+            id=self._schleuderung_seq, **{f: werte.get(f) for f in SCHLEUDERUNG_FELDER}))
+        return self._schleuderung_seq
+
+    def schleuderung_aendern(self, schleuderung_id: int, werte: dict) -> None:
+        self._datum_pruefen(werte, neu=False)
+        schleuderung = self._finden(self._schleuderungen, schleuderung_id, "Schleuderung")
+        for name in SCHLEUDERUNG_FELDER:
+            if name in werte:
+                setattr(schleuderung, name, werte[name])
 
     def abfuellungen_liste(self) -> list[Abfuellung]:
         return self._neueste_zuerst([copy.copy(a) for a in self._abfuellungen])
@@ -495,12 +552,20 @@ class BeispielDatenquelle:
                 return d
         raise SpeicherFehler(f"{name} mit id {datensatz_id} nicht gefunden.")
 
-    # Auswahllisten: Die Tabelle honigsorte ist in „biene“ leer und die beiden
+    # Auswahllisten: Die Tabelle honigsorte ist in „biene“ leer und die
     # Tabellen benennen die Sorten verschieden („Früh“ / „Frühtracht“). Deshalb
     # Tabelle honigsorte plus die vorhandenen Werte, getrennt je Tabelle.
     def ernte_honigsorten(self) -> list[str]:
         return sorted(set(self._honigsorten)
                       | {e.honigsorte for e in self._ernten if e.honigsorte})
+
+    def schleuderung_honigsorten(self) -> list[str]:
+        return sorted(set(self._honigsorten)
+                      | {s.honigsorte for s in self._schleuderungen if s.honigsorte})
+
+    def schleuderung_staende(self) -> list[str]:
+        # Gemeinsame Schleuderungen enthalten auch Kombinationen wie „HG & WA“.
+        return sorted(set(self.staende()) | {s.stand for s in self._schleuderungen if s.stand})
 
     def abfuellung_honigsorten(self) -> list[str]:
         return sorted(set(self._honigsorten)

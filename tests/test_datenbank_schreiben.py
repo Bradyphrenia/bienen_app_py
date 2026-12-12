@@ -13,7 +13,7 @@ from __future__ import annotations
 import os
 import sys
 import unittest
-from datetime import date
+from datetime import date, datetime
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
@@ -49,6 +49,7 @@ class SchreibTests(unittest.TestCase):
         self.neue_koeniginnen: list[int] = []
         self.neue_zuchtserien: list[int] = []
         self.neue_ernten: list[int] = []
+        self.neue_schleuderungen: list[int] = []
         self.neue_abfuellungen: list[int] = []
 
     def tearDown(self) -> None:
@@ -62,6 +63,8 @@ class SchreibTests(unittest.TestCase):
             sql("DELETE FROM ONLY public.zuchtserie WHERE id = %s", (serie_id,))
         for ernte_id in self.neue_ernten:
             sql("DELETE FROM ONLY public.ernte WHERE id = %s", (ernte_id,))
+        for schleuderung_id in self.neue_schleuderungen:
+            sql("DELETE FROM ONLY public.schleuderung WHERE id = %s", (schleuderung_id,))
         for abfuellung_id in self.neue_abfuellungen:
             sql("DELETE FROM ONLY public.abfuellung WHERE id = %s", (abfuellung_id,))
 
@@ -195,6 +198,30 @@ class SchreibTests(unittest.TestCase):
                          [("Volk 01", 4)])
         neu_geladen = next(e for e in bestand_lesen(TEST_DB).ernten if e.id == neu)
         self.assertEqual((neu_geladen.volk, neu_geladen.einheit), ("Volk 01", "kg"))
+
+    def test_gewicht_anlegen_aendern_und_neu_laden(self) -> None:
+        zeit = datetime(2026, 8, 7, 18, 55, 8, 123456)
+        neu = self.daten.gewicht_anlegen({"datum": zeit, "volk": self.volk.volk,
+                                          "gewicht": 32.5, "einheit": "kg"})
+        self.addCleanup(sql, "DELETE FROM ONLY public.gewichte WHERE id = %s", (neu,))
+        self.daten.gewicht_aendern(neu, {"gewicht": 33.25})
+        geladen = next(g for g in bestand_lesen(TEST_DB).gewichte if g.id == neu)
+        self.assertEqual((geladen.datum, geladen.volk, geladen.gewicht, geladen.einheit),
+                         (zeit, self.volk.volk, 33.25, "kg"))
+        self.assertEqual(geladen, self.daten.gewicht_laden(neu))
+
+    def test_schleuderung_anlegen_aendern_und_neu_laden(self) -> None:
+        vorher = {s.id for s in self.daten.schleuderungen_liste()}
+        neu = self.daten.schleuderung_anlegen({
+            "datum": date(2026, 6, 15), "stand": "HG & WA", "honigsorte": "Frühtracht",
+            "charge": "IV", "menge": 17, "wassergehalt": 17.5, "memo": "Test"})
+        self.assertNotIn(neu, vorher)
+        self.neue_schleuderungen.append(neu)
+        geladen = next(s for s in bestand_lesen(TEST_DB).schleuderungen if s.id == neu)
+        self.assertEqual(geladen, self.daten.schleuderung_laden(neu))
+        self.daten.schleuderung_aendern(neu, {"menge": 18, "memo": None})
+        self.assertEqual(sql("SELECT menge, memo, wassergehalt FROM ONLY public.schleuderung "
+                             "WHERE id = %s", (neu,)), [(18, None, 17.5)])
 
     def test_abfuellung_anlegen_und_aendern(self) -> None:
         neu = self.daten.abfuellung_anlegen({"datum": date(2026, 12, 12), "charge": "T",

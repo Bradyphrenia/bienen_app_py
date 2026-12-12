@@ -8,7 +8,7 @@ Jedes Feld außer ``id`` darf ``None`` sein – genau wie in der Datenbank.
 from __future__ import annotations
 
 from dataclasses import dataclass, field
-from datetime import date
+from datetime import date, datetime
 
 # Die drei Eintragsarten. Der Wert ist zugleich der Tabellenname.
 DURCHSICHT = "durchsicht"
@@ -198,7 +198,19 @@ class Zuchtplan:
 
 
 # ----------------------------------------------------------------------
-# Modul „Ernte & Abfüllen“: Tabellen ``ernte`` und ``abfuellung``
+@dataclass
+class Gewicht:
+    id: int
+    datum: datetime | None
+    volk: str | None
+    gewicht: float | None
+    einheit: str | None
+
+
+GEWICHT_FELDER = ["datum", "volk", "gewicht", "einheit"]
+
+
+# Modul „Ernte, Schleudern & Abfüllen“
 # ----------------------------------------------------------------------
 # Viele Textspalten dieser Tabellen sind char(n) und werden von PostgreSQL
 # mit Leerzeichen aufgefüllt. Die App liest sie ohne diese Leerzeichen
@@ -218,6 +230,24 @@ class Ernte:
 
 
 ERNTE_FELDER = ["datum", "volk", "honigsorte", "menge", "einheit"]
+
+
+@dataclass
+class Schleuderung:
+    """Eine Schleuderung, ggf. aus mehreren Ständen zusammen."""
+
+    id: int | None = None
+    datum: date | None = None
+    stand: str | None = None
+    honigsorte: str | None = None
+    charge: str | None = None
+    menge: int | None = None
+    wassergehalt: float | None = None
+    memo: str | None = None
+
+
+SCHLEUDERUNG_FELDER = ["datum", "stand", "honigsorte", "charge", "menge",
+                       "wassergehalt", "memo"]
 
 
 @dataclass

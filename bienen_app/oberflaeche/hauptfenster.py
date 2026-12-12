@@ -1,6 +1,6 @@
 """Hauptfenster: Modulauswahl, Menü „Module“ und Reiter für parallel geöffnete Module.
 
-Module: „Völker & Durchsichten“, „Zucht & Königinnen“ und „Ernte & Abfüllen“.
+Module: Völker, Zucht, Honigverarbeitung und Gewichte.
 Module werden als Reiter nebeneinander geöffnet und bleiben offen, bis ihr
 Reiter geschlossen wird. Über das Menü „Module“ (oder Strg/⌘+Zahl) lässt
 sich jederzeit ein Modul öffnen oder zu ihm wechseln, ohne den Umweg über
@@ -14,14 +14,14 @@ from PySide6.QtWidgets import (
 )
 
 from ..datenzugriff import BeispielDatenquelle
-from .ernte import ErnteModul
+from .ernte import TITEL_ERNTE, ErnteModul
+from .gewichte import TITEL_GEWICHTE, GewichteModul
 from .voelkeruebersicht import Voelkeruebersicht
 from .zucht import ZuchtModul
 
 TITEL_MODULAUSWAHL = "Modulauswahl"
 TITEL_VOELKER = "Völker & Durchsichten"
 TITEL_ZUCHT = "Zucht & Königinnen"
-TITEL_ERNTE = "Ernte & Abfüllen"
 
 
 class Hauptfenster(QMainWindow):
@@ -46,6 +46,8 @@ class Hauptfenster(QMainWindow):
         self.zucht.zurueck.connect(self.module_zeigen)
         self.ernte = ErnteModul(daten)
         self.ernte.zurueck.connect(self.module_zeigen)
+        self.gewichte = GewichteModul(daten)
+        self.gewichte.zurueck.connect(self.module_zeigen)
 
         self.seiten.addTab(self.modulauswahl, TITEL_MODULAUSWAHL)
         # Die Modulauswahl bleibt immer offen (kein Schließen-Knopf).
@@ -93,7 +95,14 @@ class Hauptfenster(QMainWindow):
         self.ernte_knopf.setMinimumHeight(56)
         self.ernte_knopf.clicked.connect(self.ernte_oeffnen)
         layout.addWidget(self.ernte_knopf)
-        layout.addWidget(QLabel("Honigernte je Volk und Abfüllungen"))
+        layout.addWidget(QLabel("Honigernte je Volk, Schleuderungen und Abfüllungen"))
+        layout.addSpacing(20)
+
+        self.gewichte_knopf = QPushButton(TITEL_GEWICHTE)
+        self.gewichte_knopf.setMinimumHeight(56)
+        self.gewichte_knopf.clicked.connect(self.gewichte_oeffnen)
+        layout.addWidget(self.gewichte_knopf)
+        layout.addWidget(QLabel("Gewichtsmessungen je Volk mit Datum und Uhrzeit"))
         layout.addStretch(1)
         return seite
 
@@ -120,6 +129,11 @@ class Hauptfenster(QMainWindow):
         self.aktion_ernte.setShortcut(QKeySequence("Ctrl+3"))
         self.aktion_ernte.triggered.connect(self.ernte_oeffnen)
         menue.addAction(self.aktion_ernte)
+
+        self.aktion_gewichte = QAction(TITEL_GEWICHTE, self)
+        self.aktion_gewichte.setShortcut(QKeySequence("Ctrl+4"))
+        self.aktion_gewichte.triggered.connect(self.gewichte_oeffnen)
+        menue.addAction(self.aktion_gewichte)
 
         menue.addSeparator()
         self.aktion_reiter_schliessen = QAction("Modul schließen", self)
@@ -154,6 +168,9 @@ class Hauptfenster(QMainWindow):
     def ernte_oeffnen(self) -> None:
         self.ernte.aktualisieren()
         self._modul_zeigen(self.ernte, TITEL_ERNTE)
+
+    def gewichte_oeffnen(self) -> None:
+        self._modul_zeigen(self.gewichte, TITEL_GEWICHTE)
 
     def module_zeigen(self) -> None:
         self.seiten.setCurrentWidget(self.modulauswahl)
