@@ -8,6 +8,7 @@ Objekten und lassen sich daher ohne Datenbank testen.
 
 from __future__ import annotations
 
+import re
 from datetime import date, timedelta
 
 from .modelle import DURCHSICHT, Bewertung, Eintrag, Volk, Zuchtplan
@@ -19,6 +20,24 @@ BEWERTUNG_MAX = 5
 def ist_aktiv(volk: Volk) -> bool:
     """Ein Volk ist aktiv, solange kein Auflösungsdatum eingetragen ist."""
     return volk.aufgeloest is None
+
+
+def eintragsdatum_pruefen(datum: date | None, volk: Volk) -> str | None:
+    """Für Anzeige und Eingabe gelten dieselben Grenzen der gewählten Belegung."""
+    if not volk.volk or not volk.volk.strip():
+        return "Der Volksname fehlt. Bitte den Namen zuerst in Navicat ergänzen."
+    if volk.erstellt is None:
+        return (f"Für „{volk.volk}“ fehlt das Erstellungsdatum. "
+                "Bitte zuerst unter „Volk bearbeiten“ ergänzen.")
+    if datum is None:
+        return "Bitte ein Datum angeben."
+    if datum < volk.erstellt:
+        return (f"Das Datum liegt vor dem Erstellungsdatum von „{volk.volk}“ "
+                f"({volk.erstellt:%d.%m.%Y}). Bitte das Datum korrigieren.")
+    if volk.aufgeloest is not None and datum > volk.aufgeloest:
+        return (f"Das Datum liegt nach dem Auflösungsdatum von „{volk.volk}“ "
+                f"({volk.aufgeloest:%d.%m.%Y}). Bitte das Datum korrigieren.")
+    return None
 
 
 def gehoert_zur_belegung(eintrag: Eintrag, volk: Volk) -> bool:
@@ -39,16 +58,8 @@ def gehoert_zur_belegung(eintrag: Eintrag, volk: Volk) -> bool:
     - Volk ohne Erstellungsdatum -> keine Einträge zugeordnet, weil sonst
       Einträge früherer Belegungen desselben Namens einfließen könnten.
     """
-    if eintrag.wert("volk") != volk.volk or volk.volk is None:
-        return False
-    datum = eintrag.wert("datum")
-    if datum is None or volk.erstellt is None:
-        return False
-    if datum < volk.erstellt:
-        return False
-    if volk.aufgeloest is not None and datum > volk.aufgeloest:
-        return False
-    return True
+    return (eintrag.wert("volk") == volk.volk
+            and eintragsdatum_pruefen(eintrag.wert("datum"), volk) is None)
 
 
 def eintraege_der_belegung(eintraege: list[Eintrag], volk: Volk) -> list[Eintrag]:
@@ -98,6 +109,36 @@ def letzte_regulaere_durchsicht(eintraege: list[Eintrag], volk: Volk) -> date | 
     return None
 
 
+def serienvorschlag(text: str, vorhanden: list[str]) -> str:
+    """Nächste Nummer je Bezeichnung; leerer Text liefert den Zahlen-Platzhalter."""
+    text = text.strip()
+    if re.search(r"\s(?:19|20)[0-9]{2}$", text):
+        # Die Jahreszahl gehört zum Namen, z. B. „Buckfast 2026-01“.
+        anfang = text + "-"
+    elif text and text[-1].isdecimal():
+        return text  # bewusst eingegebene Nummer
+    elif text and not text.endswith("-"):
+        anfang = text + " "
+    else:
+        anfang = text
+
+    muster = re.compile(re.escape(anfang) + r"(\d+)", re.IGNORECASE)
+    hoechste = 0
+    for name in vorhanden:
+        treffer = muster.fullmatch(name.strip())
+        # \d erfasst Dezimalziffern, anders als isdigit() aber kein „²“.
+        if treffer:
+            hoechste = max(hoechste, int(treffer.group(1)))
+    return f"{anfang}{hoechste + 1:02d}"
+
+
+def zuchtdatum_pruefen(datum: date | None) -> str | None:
+    """Die Jahresgrenzen gelten für das Umlarven, nicht für den späteren Schlupf."""
+    if datum is not None and not 1900 <= datum.year <= 2100:
+        return "Bitte ein Umlarvdatum zwischen dem 01.01.1900 und dem 31.12.2100 angeben."
+    return None
+
+
 def zuchtplan(datum: date | None, rasse: str | None) -> Zuchtplan | None:
     """Termine nach dem Umlarven, abhängig von der Rasse.
 
@@ -112,6 +153,9 @@ def zuchtplan(datum: date | None, rasse: str | None) -> Zuchtplan | None:
     behandelt – genau wie im Datenbank-Trigger (siehe ``zuchttermine``).
     Ohne Datum oder Rasse gibt es keinen Plan.
     """
+    meldung = zuchtdatum_pruefen(datum)
+    if meldung:
+        raise ValueError(meldung)
     if datum is None or rasse is None:
         return None
     verzug = 0 if rasse.strip().lower() == "buckfast" else 1

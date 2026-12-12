@@ -19,7 +19,7 @@ from PySide6.QtWidgets import (QDialog, QDialogButtonBox, QFormLayout,
 from ..datenzugriff import BeispielDatenquelle, SpeicherFehler
 from ..modelle import (ART_ANZEIGE, BEHANDLUNG, FUETTERUNG, Eintrag, Volk,
                        felder_der_art)
-from ..regeln import letzte_bewertung
+from ..regeln import eintragsdatum_pruefen, letzte_bewertung
 from .eingabefelder import (EingabeFehler, AuswahlFeld, BewertungsFeld, DatumFeld,
                             GanzzahlFeld, JaNeinFeld, KommazahlFeld, TextFeld,
                             datum_text)
@@ -214,6 +214,11 @@ class EintragMaske(QDialog):
     def _speichern(self) -> None:
         try:
             werte = self._werte_sammeln()
+            # Nur die gewählte Belegung zählt, nicht ein früheres gleichnamiges Volk.
+            meldung = eintragsdatum_pruefen(werte["datum"], self.volk)
+            if meldung:
+                self.felder["datum"].setFocus()
+                raise EingabeFehler(meldung)
             if self.eintrag is None:
                 self.daten.eintrag_anlegen(self.art, werte)
             else:

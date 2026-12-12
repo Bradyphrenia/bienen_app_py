@@ -39,7 +39,7 @@ class VolkMaske(QDialog):
         form = QFormLayout()
         form.addRow("Volksname", self.felder["volk"])
         form.addRow("Nummer", self.felder["nummer"])
-        form.addRow("Stand", self.felder["stand"])
+        form.addRow("Stand" if bearbeiten else "Stand (Pflichtfeld)", self.felder["stand"])
         form.addRow("Zugeordnete Königin", self.felder["koenigin"])
         form.addRow("Beutentyp", self.felder["typ"])
         form.addRow("Rähmchenmaß", self.felder["raehmchenmass"])

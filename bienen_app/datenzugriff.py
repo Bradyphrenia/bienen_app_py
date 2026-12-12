@@ -24,7 +24,7 @@ from .modelle import (ABFUELLUNG_FELDER, BEHANDLUNG, DURCHSICHT, ERNTE_FELDER,
                       FUETTERUNG, KOENIGIN_FELDER, VOLK_FELDER, ZUCHTSERIE_FELDER,
                       Abfuellung, Eintrag, Ernte, Koenigin, Volk, Zuchtserie,
                       felder_der_art)
-from .regeln import bewertung_pruefen, ist_aktiv, zuchttermine
+from .regeln import bewertung_pruefen, ist_aktiv, zuchtdatum_pruefen, zuchttermine
 
 KOENIGIN_STATUS = ["aktiv", "inaktiv"]
 
@@ -125,12 +125,17 @@ class BeispielDatenquelle:
                 return copy.copy(v)
         raise SpeicherFehler(f"Volk mit id {volk_id} nicht gefunden.")
 
-    def volk_anlegen(self, werte: dict) -> int:
-        """Neues Volk speichern; die id kommt aus der Sequenz (volk_seq)."""
+    def _neues_volk_pruefen(self, werte: dict) -> None:
         if not werte.get("volk"):
             # Ohne Namen ließe sich das Volk keinem Platz zuordnen.
             raise SpeicherFehler("Bitte einen Volksnamen auswählen.")
+        if not (werte.get("stand") or "").strip():
+            raise SpeicherFehler("Bitte einen Stand für das neue Volk auswählen.")
         self._erstellt_pruefen(werte)
+
+    def volk_anlegen(self, werte: dict) -> int:
+        """Neues Volk speichern; die id kommt aus der Sequenz (volk_seq)."""
+        self._neues_volk_pruefen(werte)
         with self._transaktion():
             self._volk_seq += 1
             volk = Volk(id=self._volk_seq, **{f: werte.get(f) for f in VOLK_FELDER})
@@ -363,7 +368,7 @@ class BeispielDatenquelle:
         ``trg_setze_zucht_daten``. Die Arbeitskopie rechnet dafür mit
         ``regeln.zuchttermine`` nach.
         """
-        self._zuchtserie_pruefen(werte, neu=True)
+        self._zuchtserie_pruefen(werte)
         self._zuchtserie_seq += 1
         serie = Zuchtserie(id=self._zuchtserie_seq,
                            **{f: werte.get(f) for f in ZUCHTSERIE_FELDER})
@@ -377,19 +382,23 @@ class BeispielDatenquelle:
         Wie in der Datenbank: Der Trigger rechnet bei JEDEM Speichern neu,
         auch wenn Datum und Rasse unverändert bleiben.
         """
-        self._zuchtserie_pruefen(werte, neu=False)
         serie = self._zuchtserie_finden(serie_id)
+        self._zuchtserie_pruefen(werte, serie)
         for name in ZUCHTSERIE_FELDER:
             if name in werte:
                 setattr(serie, name, werte[name])
         serie.verschulen, serie.schlupf = zuchttermine(serie.datum, serie.rasse)
 
-    def _zuchtserie_pruefen(self, werte: dict, neu: bool) -> None:
-        if (neu or "zuchtserie" in werte) and not werte.get("zuchtserie"):
+    def _zuchtserie_pruefen(self, werte: dict, serie: Zuchtserie | None = None) -> None:
+        if (serie is None or "zuchtserie" in werte) and not werte.get("zuchtserie"):
             raise SpeicherFehler("Bitte eine Bezeichnung für die Zuchtserie angeben.")
-        if (neu or "datum" in werte) and werte.get("datum") is None:
-            # Ohne Datum kann die Datenbank Verschulen und Schlupf nicht berechnen.
+        # Auch eine reine Notizänderung löst die Terminberechnung erneut aus.
+        datum = werte.get("datum", serie.datum if serie is not None else None)
+        if datum is None:
             raise SpeicherFehler("Bitte ein Datum angeben.")
+        meldung = zuchtdatum_pruefen(datum)
+        if meldung:
+            raise SpeicherFehler(meldung)
 
     def _zuchtserie_finden(self, serie_id: int) -> Zuchtserie:
         for z in self._zuchtserien:

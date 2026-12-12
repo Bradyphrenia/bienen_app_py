@@ -18,7 +18,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 from PySide6.QtWidgets import QApplication, QMessageBox  # noqa: E402
 
 from bienen_app.datenzugriff import BeispielDatenquelle  # noqa: E402
-from bienen_app.modelle import BEHANDLUNG, DURCHSICHT  # noqa: E402
+from bienen_app.modelle import BEHANDLUNG, DURCHSICHT, FUETTERUNG  # noqa: E402
 from bienen_app.oberflaeche.eintrag_maske import EintragMaske  # noqa: E402
 from bienen_app.oberflaeche.hauptfenster import Hauptfenster  # noqa: E402
 from bienen_app.oberflaeche.voelkeruebersicht import Voelkeruebersicht
@@ -86,6 +86,45 @@ class MaskenTests(unittest.TestCase):
         self.assertTrue(fenster.tabelle.item(0, 2).text().startswith("1"))
 
 
+    def test_nachtrag_nur_fuer_gewaehlte_belegung(self) -> None:
+        volk = self.daten.volk_laden(4)  # Volk 03, seit 20.05.2025
+        for art in (DURCHSICHT, BEHANDLUNG, FUETTERUNG):
+            with self.subTest(art=art):
+                vorher = self.daten.eintraege_zum_namen(volk.volk)
+                maske = EintragMaske(self.daten, volk, art)
+                maske.show()
+                maske.felder["memo"].setze_wert("Nachtrag")
+                maske.felder["datum"].setze_wert(date(2025, 3, 1))
+                with patch.object(QMessageBox, "warning") as warnung:
+                    maske._speichern()
+                    self.assertIn("20.05.2025", warnung.call_args.args[2])
+                self.assertTrue(maske.isVisible())
+                self.assertEqual(self.daten.eintraege_zum_namen(volk.volk), vorher)
+                maske.felder["datum"].setze_wert(volk.erstellt)
+                maske._speichern()
+                nachher = self.daten.eintraege_zum_namen(volk.volk)
+                self.assertEqual(len(nachher), len(vorher) + 1)
+                self.assertEqual(nachher[-1].wert("memo"), "Nachtrag")
+                self.assertEqual(nachher[-1].wert("datum"), volk.erstellt)
+
+    def test_korrektur_darf_eintrag_nicht_in_fruehere_belegung_verschieben(self) -> None:
+        vorher = self.daten.eintrag_laden(DURCHSICHT, 130)
+        maske = EintragMaske(self.daten, self.daten.volk_laden(4), DURCHSICHT, vorher)
+        maske.felder["datum"].setze_wert(date(2025, 3, 1))
+        with patch.object(QMessageBox, "warning") as warnung:
+            maske._speichern()
+            warnung.assert_called_once()
+        self.assertEqual(self.daten.eintrag_laden(DURCHSICHT, 130), vorher)
+
+    def test_eintrag_ohne_erstellungsdatum_des_volkes_abgelehnt(self) -> None:
+        volk = self.daten.volk_laden(9)
+        maske = EintragMaske(self.daten, volk, DURCHSICHT)
+        with patch.object(QMessageBox, "warning") as warnung, \
+                patch.object(self.daten, "eintrag_anlegen") as speichern:
+            maske._speichern()
+            self.assertIn("Volk bearbeiten", warnung.call_args.args[2])
+            speichern.assert_not_called()
+
     def test_fehlendes_erstellungsdatum_wird_nicht_erfunden(self) -> None:
         volk = next(v for v in self.daten.aktive_voelker() if v.erstellt is None)
         maske = VolkMaske(self.daten, volk)
@@ -97,6 +136,29 @@ class MaskenTests(unittest.TestCase):
         maske.felder["erstellt"].setze_wert(date(2026, 4, 1))
         maske._speichern()
         self.assertEqual(self.daten.volk_laden(volk.id).erstellt, date(2026, 4, 1))
+
+    def test_neues_volk_erst_nach_standauswahl_speichern(self) -> None:
+        vorher = self.daten.aktive_voelker()
+        maske = VolkMaske(self.daten)
+        maske.felder["volk"].setze_wert("Volk 05")
+        with patch.object(QMessageBox, "warning") as warnung:
+            maske._speichern()
+            self.assertIn("Stand", warnung.call_args.args[2])
+        self.assertEqual(self.daten.aktive_voelker(), vorher)
+        maske.felder["stand"].setze_wert("HG")
+        maske._speichern()
+        neu = [v for v in self.daten.aktive_voelker() if v.volk == "Volk 05"]
+        self.assertEqual([v.stand for v in neu], ["HG"])
+
+    def test_fehlender_stand_bei_altvolk_zaehlt_nicht_mit(self) -> None:
+        volk = self.daten.volk_laden(1)
+        self.daten.volk_aendern(volk.id, {"erstellt": volk.erstellt, "stand": None})
+        maske = VolkMaske(self.daten, self.daten.volk_laden(volk.id))
+        maske.felder["nummer"].setText("42")
+        maske._speichern()
+        self.assertEqual(self.daten.volk_laden(volk.id).nummer, 42)
+        seite = Voelkeruebersicht(self.daten)
+        self.assertEqual(seite.anzahl.text(), "8 aktive Völker · 2 Stände")
 
     def test_neues_volk_hat_heutiges_datum(self) -> None:
         maske = VolkMaske(self.daten)
@@ -221,6 +283,38 @@ class MaskenTests(unittest.TestCase):
         fenster.zucht_knopf.click()
         self.assertEqual(fenster.seiten.count(), 3)
         self.assertIn("Zucht & Königinnen", fenster.windowTitle())
+
+    def test_volk_aufloesen_fuehrt_zur_modulauswahl(self) -> None:
+        fenster = Hauptfenster(self.daten)
+        fenster.voelker_oeffnen()
+        seite = fenster.voelkeruebersicht
+        seite.tabelle.selectRow(0)
+        volk = seite.ausgewaehltes_volk()
+        self.daten.volk_aendern(volk.id, {"erstellt": volk.erstellt,
+                                          "aufgeloest": date(2026, 12, 1)})
+        seite.aktualisieren(volk.id)
+        self.assertIs(fenster.seiten.currentWidget(), fenster.modulauswahl)
+        fenster.voelker_oeffnen()
+        self.assertIsNone(seite.ausgewaehltes_volk())
+        self.assertFalse(any(knopf.isEnabled() for knopf in seite.knoepfe))
+
+    def test_nur_ausgeblendete_koenigin_fuehrt_zur_modulauswahl(self) -> None:
+        fenster = Hauptfenster(self.daten)
+        fenster.zucht_oeffnen()
+        seite = fenster.zucht.koeniginnen
+        fenster.zucht.unterseiten.setCurrentWidget(seite)
+        seite.nur_aktive.setChecked(False)
+        seite.tabelle.selectRow(0)
+        koenigin = self.daten.koenigin_liste()[0]
+        self.daten.koenigin_aendern(koenigin.id, {"status": "inaktiv"})
+        seite.aktualisieren(koenigin.id)
+        self.assertIs(fenster.seiten.currentWidget(), fenster.zucht)
+        self.assertTrue(seite.bearbeiten_knopf.isEnabled())
+        seite.nur_aktive.setChecked(True)
+        self.assertIs(fenster.seiten.currentWidget(), fenster.modulauswahl)
+        fenster.zucht_oeffnen()
+        self.assertFalse(seite.tabelle.selectedItems())
+        self.assertFalse(seite.bearbeiten_knopf.isEnabled())
 
     def test_modul_schliessen_behaelt_auswahl(self) -> None:
         fenster = Hauptfenster(self.daten)

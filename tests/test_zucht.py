@@ -154,8 +154,39 @@ class ArbeitskopieTests(unittest.TestCase):
         with self.assertRaises(SpeicherFehler):
             self.daten.zuchtserie_anlegen({"datum": date(2026, 6, 1)})  # ohne Bezeichnung
 
+    def test_umlarvdatum_beide_grenztage_erlaubt(self) -> None:
+        neu = self.daten.zuchtserie_anlegen({
+            "zuchtserie": "Grenze", "datum": date(1900, 1, 1), "rasse": "Carnica"})
+        self.assertEqual(self.daten.zuchtserie_laden(neu).schlupf, date(1900, 1, 13))
+        self.daten.zuchtserie_aendern(neu, {"datum": date(2100, 12, 31)})
+        self.assertEqual(self.daten.zuchtserie_laden(neu).schlupf, date(2101, 1, 12))
+
+    def test_ungueltiges_umlarvdatum_verhindert_auch_teilaenderungen(self) -> None:
+        vorher = self.daten.zuchtserien_liste()
+        for datum in (date(1899, 12, 31), date(2101, 1, 1), date.max):
+            with self.subTest(datum=datum):
+                with self.assertRaisesRegex(SpeicherFehler, "1900.*2100"):
+                    self.daten.zuchtserie_anlegen({"zuchtserie": "Neu", "datum": datum})
+                with self.assertRaisesRegex(SpeicherFehler, "1900.*2100"):
+                    self.daten.zuchtserie_aendern(2, {"datum": datum, "memo": "Geändert"})
+                self.assertEqual(self.daten.zuchtserien_liste(), vorher)
+
 
 class ZuchtMaskenTests(unittest.TestCase):
+    def test_umlarvdatum_korrigieren_ohne_notizverlust(self) -> None:
+        vorher = self.daten.zuchtserie_laden(2)
+        maske = ZuchtserieMaske(self.daten, vorher)
+        maske.felder["memo"].setze_wert("Nachtrag")
+        maske.felder["datum"].setze_wert(date.max)
+        self.assertIn("31.12.2100", maske.termine.text())
+        with patch.object(QMessageBox, "warning") as warnung:
+            maske._speichern()
+            warnung.assert_called_once()
+        self.assertEqual(self.daten.zuchtserie_laden(2), vorher)
+        maske.felder["datum"].setze_wert(date(2026, 6, 1))
+        maske._speichern()
+        self.assertEqual(self.daten.zuchtserie_laden(2).memo, "Nachtrag")
+
     def test_altes_jahr_in_maske_erhalten_und_korrigieren(self) -> None:
         for jahr in ("24", "?", " 24 "):
             with self.subTest(jahr=jahr):
@@ -226,19 +257,101 @@ class ZuchtMaskenTests(unittest.TestCase):
                          "Umlarven am 11.05.2026. Käfigen am 16.05.2026. "
                          "Zellen umsetzen ab 22.05.2026. Schlupf am 23.05.2026.\n"
                          "Zuchtstoff gekauft")
-        # Rasse ändern: Hinweis auf neu berechnen; erneutes Berechnen ersetzt die Zeile.
+        # Rasse ändern: Vorschau und Plan ändern sich ohne weiteren Klick.
         maske.felder["rasse"].setze_wert("Buckfast")
-        self.assertIn("erneut", maske.termine.text())
-        maske._berechnen()
+        self.assertIn("Schlupf 22.05.2026", maske.termine.text())
         notiz = maske.felder["memo"].wert()
         self.assertEqual(notiz.count("Umlarven am"), 1)
         self.assertIn("Zellen umsetzen ab 21.05.2026. Schlupf am 22.05.2026.", notiz)
         self.assertTrue(notiz.endswith("Zuchtstoff gekauft"))
+        maske.berechnen_knopf.click()
+        self.assertEqual(maske.felder["memo"].wert(), notiz)
+
+    def test_plan_nach_erneutem_oeffnen_und_datumswechsel(self) -> None:
+        maske = ZuchtserieMaske(self.daten, self.daten.zuchtserie_laden(2))
+        text = "Umlarven am Mittwoch abgebrochen\n\n  Umlarven am Freitag prüfen  \n"
+        maske.felder["memo"].setze_wert(text)
+        maske.berechnen_knopf.click()
+        maske._speichern()
+        vorher = self.daten.zuchtserie_laden(2)
+        self.assertEqual(vorher.memo.partition("\n")[2], text)
+        maske = ZuchtserieMaske(self.daten, vorher)
+        maske.felder["datum"].setze_wert(date(2026, 6, 1))
+        self.assertIn("Zellen umsetzen ab 12.06.2026", maske.termine.text())
+        self.assertEqual(self.daten.zuchtserie_laden(2), vorher)
+        maske._speichern()
+        nachher = self.daten.zuchtserie_laden(2)
+        self.assertEqual(nachher.schlupf, date(2026, 6, 13))
+        self.assertEqual(nachher.memo, "Umlarven am 01.06.2026. Käfigen am 06.06.2026. "
+                         "Zellen umsetzen ab 12.06.2026. Schlupf am 13.06.2026.\n" + text)
+
+    def test_plan_nur_auf_wunsch_und_bei_fehlender_rasse(self) -> None:
+        maske = ZuchtserieMaske(self.daten)
+        memo = maske.felder["memo"]
+        memo.setze_wert("  Handnotiz\n")
+        maske.felder["datum"].setze_wert(date(2026, 5, 11))
+        maske.felder["rasse"].setze_wert("Carnica")
+        self.assertIn("23.05.2026", maske.termine.text())
+        self.assertEqual(memo.wert(), "  Handnotiz\n")
+        maske._berechnen()
+        maske.felder["rasse"].setze_wert(None)
+        self.assertEqual(memo.wert(), "  Handnotiz\n")
+        maske.felder["rasse"].setze_wert("Buckfast")
+        self.assertTrue(memo.wert().endswith("Schlupf am 22.05.2026.\n  Handnotiz\n"))
+
+    def test_alte_planzeile_erst_beim_speichern_abgleichen(self) -> None:
+        maske = ZuchtserieMaske(self.daten, self.daten.zuchtserie_laden(2))
+        maske._berechnen()
+        maske._speichern()
+        self.daten.zuchtserie_aendern(2, {"rasse": "Buckfast"})
+        alt = self.daten.zuchtserie_laden(2)
+        maske = ZuchtserieMaske(self.daten, alt)
+        self.assertEqual(maske.felder["memo"].wert(), alt.memo)
+        self.assertIn("Schlupf am 23.05.2026.", alt.memo)
+        maske._speichern()
+        self.assertIn("Schlupf am 22.05.2026.", self.daten.zuchtserie_laden(2).memo)
 
     def test_zuchtserie_bearbeiten_erhaelt_werte(self) -> None:
         vorher = self.daten.zuchtserie_laden(2)
         ZuchtserieMaske(self.daten, vorher)._speichern()
         self.assertEqual(self.daten.zuchtserie_laden(2), vorher)
+
+    def test_nummer_je_serienname_beim_verlassen_und_speichern(self) -> None:
+        for name in ("Buckfast 03", "Buckfast 01", "Carnica 09", "Buckfast F1 12", "²"):
+            self.daten.zuchtserie_anlegen({"zuchtserie": name, "datum": date.today()})
+        maske = ZuchtserieMaske(self.daten)
+        feld = maske.felder["zuchtserie"]
+        self.assertIn("03", feld.placeholderText())
+        feld.setText("Buckfast")
+        feld.editingFinished.emit()
+        self.assertEqual(feld.text(), "Buckfast 04")
+        maske._speichern()
+        self.assertIn("Buckfast 04", [s.zuchtserie for s in self.daten.zuchtserien_liste()])
+        for text, erwartet in (("Buckfast", "Buckfast 05"), ("Carnica", "Carnica 10"),
+                               ("Sommerzucht", "Sommerzucht 01")):
+            maske = ZuchtserieMaske(self.daten)
+            maske.felder["zuchtserie"].setText(text)
+            maske._speichern()
+            self.assertEqual(self.daten.zuchtserien_liste()[0].zuchtserie, erwartet)
+
+    def test_serienjahr_und_eigene_nummern(self) -> None:
+        for text, erwartet in (("Buckfast 2026", "Buckfast 2026-01"),
+                               ("Buckfast 2026", "Buckfast 2026-02"),
+                               ("Buckfast 2027", "Buckfast 2027-01"),
+                               ("Buckfast 42", "Buckfast 42"), ("07", "07"),
+                               ("A" * 29, "A" * 29)):
+            with self.subTest(text=text):
+                maske = ZuchtserieMaske(self.daten)
+                maske.felder["zuchtserie"].setText(text)
+                maske._speichern()
+                self.assertEqual(self.daten.zuchtserien_liste()[0].zuchtserie, erwartet)
+
+    def test_bestehende_serie_erhaelt_keine_nummer(self) -> None:
+        self.daten.zuchtserie_aendern(2, {"zuchtserie": "Sommerzucht"})
+        maske = ZuchtserieMaske(self.daten, self.daten.zuchtserie_laden(2))
+        maske.felder["zuchtserie"].editingFinished.emit()
+        maske._speichern()
+        self.assertEqual(self.daten.zuchtserie_laden(2).zuchtserie, "Sommerzucht")
 
     def test_neue_zuchtserie_ohne_bezeichnung_speichert_nicht(self) -> None:
         anzahl = len(self.daten.zuchtserien_liste())

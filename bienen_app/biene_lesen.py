@@ -57,18 +57,11 @@ class Datenbestand:
     honigsorten: list[str] = field(default_factory=list)  # Tabelle honigsorte
     behaelter: list[str] = field(default_factory=list)  # behaelter.honigbehaelter
     beschreibung: str = ""
+    datenbankname: str = ""
 
 
 def verbindungsangaben() -> str:
     return os.environ.get("BIENEN_DB", STANDARD_VERBINDUNG)
-
-
-def datenbankname(angaben: str) -> str:
-    """Nur den Datenbanknamen für Anzeige und Protokoll (nie das Passwort)."""
-    for teil in angaben.split():
-        if teil.startswith("dbname="):
-            return teil.split("=", 1)[1]
-    return "?"
 
 
 def bestand_lesen(angaben: str | None = None) -> Datenbestand:
@@ -79,49 +72,50 @@ def bestand_lesen(angaben: str | None = None) -> Datenbestand:
         raise LeseFehler("Der Datenbanktreiber psycopg ist nicht installiert.") from fehler
 
     angaben = angaben or verbindungsangaben()
-    name = datenbankname(angaben)
     try:
         with psycopg.connect(angaben,
                              options="-c default_transaction_read_only=on") as verbindung:
+            # Auch bei URLs und mehrfachen Angaben zählt der Name der offenen Verbindung.
+            name = verbindung.info.dbname
             verbindung.read_only = True
             with verbindung.cursor() as cur:
                 bestand = Datenbestand(
+                    datenbankname=name,
                     voelker=_voelker_lesen(cur),
                     eintraege=_eintraege_lesen(cur),
                     koeniginnen=_spalte_lesen(
-                        cur, "SELECT DISTINCT koenigin FROM koenigin "
+                        cur, "SELECT DISTINCT koenigin FROM public.koenigin "
                              "WHERE koenigin IS NOT NULL ORDER BY koenigin"),
                     mengeneinheiten=_spalte_lesen(
-                        cur, "SELECT mengeneinheit FROM mengeneinheit "
+                        cur, "SELECT mengeneinheit FROM public.mengeneinheit "
                              "WHERE mengeneinheit IS NOT NULL ORDER BY mengeneinheit"),
                     staende=_spalte_lesen(
-                        cur, "SELECT kuerzel FROM stand "
+                        cur, "SELECT kuerzel FROM public.stand "
                              "WHERE kuerzel IS NOT NULL ORDER BY kuerzel"),
                     koenigin_datensaetze=_koeniginnen_lesen(cur),
                     zuchtserien=_zuchtserien_lesen(cur),
                     zuechter=_spalte_lesen(
-                        cur, "SELECT DISTINCT kuerzel FROM zuechter "
+                        cur, "SELECT DISTINCT kuerzel FROM public.zuechter "
                              "WHERE kuerzel IS NOT NULL ORDER BY kuerzel"),
                     # paarung.art ist char(30) und daher mit Leerzeichen
                     # aufgefüllt – für die Auswahl ohne diese Leerzeichen.
                     paarungsarten=_spalte_lesen(
-                        cur, "SELECT DISTINCT rtrim(art) FROM paarung "
+                        cur, "SELECT DISTINCT rtrim(art) FROM public.paarung "
                              "WHERE art IS NOT NULL ORDER BY 1"),
                     ernten=_ernten_lesen(cur),
                     abfuellungen=_abfuellungen_lesen(cur),
                     honigsorten=_spalte_lesen(
-                        cur, "SELECT DISTINCT rtrim(honigsorte) FROM honigsorte "
+                        cur, "SELECT DISTINCT rtrim(honigsorte) FROM public.honigsorte "
                              "WHERE honigsorte IS NOT NULL ORDER BY 1"),
                     behaelter=_spalte_lesen(
-                        cur, "SELECT DISTINCT rtrim(honigbehaelter) FROM behaelter "
+                        cur, "SELECT DISTINCT rtrim(honigbehaelter) FROM public.behaelter "
                              "WHERE honigbehaelter IS NOT NULL ORDER BY 1"),
                 )
             verbindung.rollback()  # Nur gelesen – nichts festzuschreiben.
     except psycopg.Error as fehler:
-        # Fehlermeldung von libpq enthält kein Passwort; trotzdem nur kurz protokollieren.
-        log.error("Lesen aus Datenbank %s fehlgeschlagen: %s", name,
-                  type(fehler).__name__)
-        raise LeseFehler(f"Die Datenbank „{name}“ konnte nicht gelesen werden.") from fehler
+        # Bei Verbindungsfehlern ist kein verlässlicher Datenbankname verfügbar.
+        log.error("Lesen aus der Datenbank fehlgeschlagen: %s", type(fehler).__name__)
+        raise LeseFehler("Die Datenbank konnte nicht gelesen werden.") from fehler
 
     bestand.beschreibung = (
         f"Daten aus „{name}“ nur lesend geladen – Speichern ändert nur die "
@@ -147,7 +141,7 @@ def _spalte_lesen(cur, sql: str) -> list[str]:
 def _voelker_lesen(cur) -> list[Volk]:
     # Alle Völker, auch aufgelöste: Sie werden für die Namensauswahl und die
     # zeitliche Trennung früherer Belegungen gebraucht.
-    cur.execute(f"SELECT id, {', '.join(VOLK_FELDER)} FROM volk ORDER BY id")
+    cur.execute(f"SELECT id, {', '.join(VOLK_FELDER)} FROM public.volk ORDER BY id")
     return [Volk(id=zeile[0], **dict(zip(VOLK_FELDER, zeile[1:])))
             for zeile in cur.fetchall()]
 
@@ -155,14 +149,14 @@ def _voelker_lesen(cur) -> list[Volk]:
 def _eintraege_lesen(cur) -> list[Eintrag]:
     """Liest alle drei Eintragsarten mit ihrer tatsächlichen Herkunftstabelle.
 
-    Tabellenvererbung: ``FROM ONLY durchsicht`` liefert nur reguläre
+    Tabellenvererbung: ``FROM ONLY public.durchsicht`` liefert nur reguläre
     Durchsichten. Behandlungen und Fütterungen werden aus ihren eigenen
     Tabellen gelesen, damit auch ihre Zusatzfelder vorhanden sind und kein
     Datensatz doppelt erscheint.
     """
     eintraege: list[Eintrag] = []
-    quellen = ((DURCHSICHT, "ONLY durchsicht"), (BEHANDLUNG, "behandlung"),
-               (FUETTERUNG, "fuetterung"))
+    quellen = ((DURCHSICHT, "ONLY public.durchsicht"), (BEHANDLUNG, "public.behandlung"),
+               (FUETTERUNG, "public.fuetterung"))
     for art, tabelle in quellen:
         felder = GEMEINSAME_FELDER + ZUSATZFELDER[art]
         cur.execute(f"SELECT id, {', '.join(felder)} FROM {tabelle} ORDER BY id")
@@ -174,7 +168,7 @@ def _eintraege_lesen(cur) -> list[Eintrag]:
 
 def _koeniginnen_lesen(cur) -> list[Koenigin]:
     # Alle Königinnen, auch inaktive: Die Übersicht kann sie einblenden.
-    cur.execute(f"SELECT id, {', '.join(KOENIGIN_FELDER)} FROM koenigin ORDER BY id")
+    cur.execute(f"SELECT id, {', '.join(KOENIGIN_FELDER)} FROM public.koenigin ORDER BY id")
     koeniginnen = []
     for zeile in cur.fetchall():
         werte = dict(zip(KOENIGIN_FELDER, zeile[1:]))
@@ -190,7 +184,7 @@ def _koeniginnen_lesen(cur) -> list[Koenigin]:
 
 def _zuchtserien_lesen(cur) -> list[Zuchtserie]:
     felder = ZUCHTSERIE_FELDER + ZUCHTSERIE_BERECHNET
-    cur.execute(f"SELECT id, {', '.join(felder)} FROM zuchtserie ORDER BY id")
+    cur.execute(f"SELECT id, {', '.join(felder)} FROM public.zuchtserie ORDER BY id")
     return [Zuchtserie(id=zeile[0], **dict(zip(felder, zeile[1:])))
             for zeile in cur.fetchall()]
 
@@ -206,13 +200,13 @@ def _spaltenliste(felder: list[str], char_spalten: set[str]) -> str:
 
 def _ernten_lesen(cur) -> list[Ernte]:
     cur.execute(f"SELECT id, {_spaltenliste(ERNTE_FELDER, _ERNTE_CHAR)} "
-                "FROM ernte ORDER BY id")
+                "FROM public.ernte ORDER BY id")
     return [Ernte(id=zeile[0], **dict(zip(ERNTE_FELDER, zeile[1:])))
             for zeile in cur.fetchall()]
 
 
 def _abfuellungen_lesen(cur) -> list[Abfuellung]:
     cur.execute(f"SELECT id, {_spaltenliste(ABFUELLUNG_FELDER, _ABFUELLUNG_CHAR)} "
-                "FROM abfuellung ORDER BY id")
+                "FROM public.abfuellung ORDER BY id")
     return [Abfuellung(id=zeile[0], **dict(zip(ABFUELLUNG_FELDER, zeile[1:])))
             for zeile in cur.fetchall()]

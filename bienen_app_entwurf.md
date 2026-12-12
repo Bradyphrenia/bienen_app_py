@@ -21,6 +21,8 @@ Erfolgreich geprüft: PostgreSQL-Datenbank `biene` auf `localhost:5432`. Die ebe
 
 Alle 31 ermittelten Benutzertabellen liegen im Schema `public`. Es wurden keine Tabellenpartitionen gefunden.
 
+Anwendung und Schreibtests geben bei allen Zugriffen auf Tabellen und Sequenzen das Schema `public` ausdrücklich an. Damit hängt die Auswahl dieser Objekte nicht vom PostgreSQL-Suchpfad (`search_path`) ab.
+
 ### Vollständige Tabellenliste
 
 | Tabelle | Einordnung für das Frontend (Stand 4. Dezember 2026) | Erbt von |
@@ -85,10 +87,12 @@ Die Datumsgrenzen sind einschließend (vom Nutzer bestätigt, 12. Dezember 2026)
 - Weitere Module können später ergänzt werden; keine weiteren Module ohne Abstimmung implementieren.
 - Aus der Völkerübersicht führt **Modulauswahl** zurück zur Startseite. Auswahl und bereits gespeicherte Daten der laufenden Sitzung bleiben erhalten.
 - Speichern einer Durchsicht, Behandlung oder Fütterung führt weiterhin zurück zur Völkerübersicht, nicht zur Modulauswahl.
+- Verschwindet das ausgewählte Volk oder die ausgewählte Königin aus der Liste, wird die Auswahl aufgehoben und die Modulauswahl angezeigt. Bleibt der Datensatz sichtbar, bleibt er ausgewählt.
 - **Menü „Module“ (vom Nutzer gewünscht, 4. Dezember 2026):** Über eine Menüleiste lassen sich die Module jederzeit aufrufen, ohne Umweg über die Modulauswahl. Geöffnete Module erscheinen als Reiter nebeneinander und bleiben parallel geöffnet; die Modulauswahl ist ebenfalls ein Reiter und bleibt immer offen. Einträge: Modulauswahl (Strg/⌘+0), Völker & Durchsichten (Strg/⌘+1), Zucht & Königinnen (Strg/⌘+2), Ernte & Abfüllen (Strg/⌘+3), Modul schließen (Strg/⌘+W), Beenden. Ein geschlossenes Modul behält beim erneuten Öffnen Auswahl und Daten der laufenden Sitzung. Auf macOS erscheint das Menü in der Menüleiste oben am Bildschirm.
 
 
 - Gemeinsame Übersicht aller aktiven Völker beider Stände, mit Standortangabe.
+- Die Anzahl der Stände berücksichtigt nur unterschiedliche, nicht leere Standkürzel der aktiven Völker.
 - Keine getrennten Startseiten je Stand erforderlich.
 - Kompakte Anzeige des Volksnamens und der zuletzt vorhandenen Bewertungen.
 - Für Sanftmut und Volksstärke jeweils den neuesten nicht leeren Wert im Zeitraum des aktuellen Volkes ermitteln.
@@ -111,6 +115,7 @@ Die Erfassung erfolgt Volk für Volk. Kein automatischer Wechsel zum nächsten V
 ### Gemeinsames Verhalten
 
 - Heutiges Datum vorbelegen; es bleibt für Nachträge änderbar.
+- Beim Anlegen und Bearbeiten von Durchsichten, Behandlungen und Fütterungen muss das Datum innerhalb der ausgewählten Belegung liegen (Abschnitt 3). Bei fehlendem Volksnamen oder Erstellungsdatum oder einem Datum außerhalb der Belegung das Speichern ablehnen, die nötige Korrektur nennen und die Eingaben erhalten.
 - Das ausgewählte Volk in die Eingabemaske übernehmen.
 - Fachliche Angaben nicht pauschal zu Pflichtfeldern machen. Zusätzliche fachliche Pflichtregeln sind bislang nicht vereinbart.
 - Bewertung bleibt freiwillig.
@@ -123,7 +128,15 @@ Die Erfassung erfolgt Volk für Volk. Kein automatischer Wechsel zum nächsten V
 - Sanftmut und Volksstärke: jeweils Skala **1 bis 5**; 5 bedeutet am sanftmütigsten beziehungsweise am stärksten. Leer bedeutet nicht bewertet.
 - Mengen bei Behandlung und Fütterung nur als ganze Zahlen; keine Nachkommastellen erforderlich.
 
-Bestehende Ganzzahlen außerhalb des Eingabebereichs bleiben beim Bearbeiten
+Ungültige Altbewertungen für Sanftmut und Volksstärke müssen vor dem Speichern
+in der Maske auf 1–5 korrigiert oder geleert werden, auch wenn nur andere
+Felder geändert wurden.
+
+Beim Speichern entfernen `TextFeld` und `MemoFeld` auch bei unveränderten
+Texten führende und abschließende Leerzeichen und Zeilenumbrüche. Für Notizen
+zu Zuchtserien gilt die Ausnahme in Abschnitt 14.
+
+Andere bestehende Ganzzahlen außerhalb des Eingabebereichs bleiben beim Bearbeiten
 sichtbar und unverändert erhalten, bis sie bewusst korrigiert oder geleert
 werden. Neue oder geänderte Zahleneingaben müssen den jeweiligen Bereich
 einhalten. Dasselbe gilt für alte Jahresangaben einer Königin: unverändert
@@ -171,7 +184,7 @@ In allen vier geprüften Tabellen ist ausschließlich `id` als `NOT NULL` defini
 | aufgeloest | date | Aufgelöst · optionales Datum (Häkchen); danach nicht mehr in der Übersicht |
 | typ | varchar(30) | Beutentyp · Auswahl, optional |
 | raehmchenmass | varchar(30) | Rähmchenmaß · Auswahl, optional |
-| stand | varchar(4) | Stand · Auswahl, optional |
+| stand | varchar(4) | Stand · Auswahl, Pflicht bei Neuanlage; bestehende Völker auch ohne Stand bearbeitbar |
 
 ### `durchsicht` und geerbte gemeinsame Felder
 
@@ -313,6 +326,7 @@ Stand: 4. Dezember 2026. Ergänzt nach Umsetzung der ersten Version; die Anforde
 
 - Beim Start werden Völker, Durchsichten, Behandlungen, Fütterungen und die Auswahllisten aus `biene` auf `localhost:5432` in einer Nur-Lese-Sitzung geladen (`default_transaction_read_only=on`).
 - Gespeichert wird getrennt davon, je Speicherung in einer eigenen Transaktion (siehe „Speichern in die Datenbank `biene`“). Die Statuszeile zeigt dauerhaft, mit welcher Datenbank gearbeitet wird und ob Speichern dorthin schreibt. Schreibende automatische Tests laufen weiterhin nie gegen `biene`.
+- Im Schreib- und Nur-Lese-Modus stammt der angezeigte Name aus der beim Laden geöffneten Verbindung (`verbindung.info.dbname`).
 - Zugangsdaten werden wie bei psql aus `~/.pgpass` gelesen und stehen nicht im Code. Eine andere Datenbank lässt sich über die Umgebungsvariable `BIENEN_DB` wählen; `--beispieldaten` startet mit erfundenen Beispieldaten. Ist die Datenbank nicht erreichbar, erscheinen Beispieldaten mit deutlichem Hinweis.
 - Gelesene Auswahlquellen (Abschnitt 9, Punkt 1 – erledigt): Königin aus `koenigin.koenigin`, Mengeneinheit aus `mengeneinheit.mengeneinheit`, Stand aus `stand.kuerzel` (passt zu `volk.stand`). Die Spalten von `durchsicht`, `behandlung` und `fuetterung` entsprechen Abschnitt 7.
 - Reguläre Durchsichten werden mit `FROM ONLY durchsicht` gelesen, Behandlungen und Fütterungen aus ihren eigenen Tabellen; eindeutig ist ein Eintrag nur über Tabelle + `id`.
@@ -388,8 +402,8 @@ Nur `id` ist `NOT NULL` (Primärschlüssel, Sequenz `zuchtserie_seq`). Keine Fre
 | Feld | PostgreSQL-Typ | Maske (Beschriftung · Eingabe) |
 |---|---|---|
 | id | integer; `zuchtserie_seq` | nicht angezeigt; die App wählt die nächste freie id |
-| zuchtserie | varchar(30) | Serie · Freitext, Pflicht; grauer Vorschlag der nächsten Nummer |
-| datum | date | Datum · Pflicht, bei Neuanlage heute |
+| zuchtserie | varchar(30) | Serie · Freitext, Pflicht; bei Neuanlage automatische Nummer je Name |
+| datum | date | Umlarvdatum · Pflicht, bei Neuanlage heute; 01.01.1900 bis 31.12.2100 einschließlich. Berechnete Folgetermine dürfen ins Jahr 2101 fallen. |
 | rasse | varchar(30) | Rasse · Auswahl aus vorhandenen Werten (`koenigin.rasse`, `zuchtserie.rasse`) |
 | zuechter | varchar(4) | Züchter · Auswahl aus `zuechter.kuerzel` |
 | zuchtstoff | varchar(30) | Zuchtstoff · Freitext (Volk oder gekaufter Zuchtstoff) |
@@ -400,7 +414,17 @@ Nur `id` ist `NOT NULL` (Primärschlüssel, Sequenz `zuchtserie_seq`). Keine Fre
 
 **Trigger `trg_setze_zucht_daten`** (BEFORE INSERT OR UPDATE, Funktion `setze_zuchttermine()`): Verschulen = Datum + 5 Tage; Schlupf = Datum + 11 Tage bei Buckfast, sonst + 12 Tage; ohne Datum oder Rasse beide leer. Er rechnet bei **jedem** Speichern neu. Die App schreibt diese beiden Felder deshalb nie selbst, zeigt die zu erwartenden Termine in der Maske an und übernimmt nach dem Speichern die Werte der Datenbank. Weichen gespeicherte Termine einer alten Serie von der Berechnung ab, warnt die Maske vor dem Speichern, dass sie ersetzt werden. Für die Arbeitskopie bildet `regeln.zuchttermine` den Trigger nach.
 
-### Schaltfläche „Berechnen“ (vom Nutzer gewünscht, 12. Dezember 2026)
+### Nummerierung neuer Zuchtserien (12. Dezember 2026)
+
+Beim Verlassen des Feldes „Serie“ oder beim direkten Speichern ergänzt die Maske die höchste vorhandene Nummer für den eingegebenen Namen plus eins, mindestens zweistellig ab `01`. Groß- und Kleinschreibung spielen beim Vergleich keine Rolle. `Buckfast 03` und `Carnica 03` gehören zu getrennten Reihen. Eine angehängte Jahreszahl nach einem Leerzeichen (1900–2099) zählt zum Namen: `Buckfast 2026` ergibt zunächst `Buckfast 2026-01`.
+
+Andere Eingaben mit einer Dezimalziffer am Ende gelten als manuell nummeriert. Ein leeres Feld zeigt nur einen Hinweis zur nächsten rein numerischen Serie. Passt der Zusatz nicht vollständig ins Feld, bleibt der eingegebene Name erhalten. Beim Bearbeiten bestehender Serien gibt es keine automatische Ergänzung.
+
+### Automatische Terminvorschau und Schaltfläche „Berechnen“ (12. Dezember 2026)
+
+Bei Änderungen an Datum oder Rasse aktualisiert die Maske sofort die Vorschau. **Berechnen** fügt die Planzeile erstmals oben in die Notiz ein. Ist sie bereits vorhanden, wird sie automatisch mit der Vorschau aktualisiert, auch nach erneutem Öffnen. Ohne Änderung der Eingaben ergibt sich derselbe Plan.
+
+Als Plan gilt nur eine vollständige erste Zeile im unten gezeigten Format. Freier Text, auch mit dem Anfang „Umlarven am “, sowie Einrückungen und Leerzeilen bleiben erhalten. Fehlt Datum oder Rasse, entfällt die Planzeile; bei erneuter Auswahl im selben Dialog erscheint sie wieder. Das Öffnen allein ändert keine Notiz. Beim ausdrücklichen Speichern gleicht die Maske auch eine bereits veraltete Planzeile ab.
 
 In der Maske Zuchtserie berechnet **Berechnen** aus Datum (= Umlarven) und Rasse die folgenden Termine und schreibt sie als erste Zeile in die Notiz, z. B. „Umlarven am 11.05.2026. Käfigen am 16.05.2026. Zellen umsetzen ab 22.05.2026. Schlupf am 23.05.2026.“ Erneutes Berechnen ersetzt nur diese Zeile; übriger Notiztext bleibt erhalten. Das Umsetzen der Zellen hat keine eigene Spalte und steht daher nur in der Notiz.
 

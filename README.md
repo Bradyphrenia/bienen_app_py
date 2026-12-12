@@ -6,7 +6,9 @@ werden die Daten aus der lokalen PostgreSQL-Datenbank `biene` geladen
 schreibt in die Datenbank** (vom Nutzer freigegeben am 4. Dezember 2026).
 Löschen gibt es in der App nicht – nur über Navicat. Ist die Datenbank nicht
 erreichbar, erscheinen erfundene Beispieldaten; die Statuszeile unten zeigt
-immer, womit gearbeitet wird.
+immer, womit gearbeitet wird. Den Datenbanknamen übernimmt die App beim
+Laden aus der geöffneten PostgreSQL-Verbindung. Für Tabellen und Sequenzen
+verwendet die App beim Lesen und Schreiben ausdrücklich das Schema `public`.
 
 - Nur lesen (Speichern ändert nur die Arbeitskopie): `.venv/bin/python main.py --nur-lesen`
 - Nur Beispieldaten: `.venv/bin/python main.py --beispieldaten`
@@ -25,6 +27,33 @@ Die Anwendung startet mit der Modulauswahl. **Völker & Durchsichten** öffnet
 die vorhandene Übersicht; **Zucht & Königinnen** öffnet Zuchtserien und
 Königinnen (anzeigen, anlegen, bearbeiten); **Ernte & Abfüllen** öffnet Ernten
 und Abfüllungen; **Modulauswahl** führt zurück.
+
+Verschwindet das ausgewählte Volk nach der Auflösung oder die ausgewählte
+Königin durch den Filter „Nur aktive Königinnen“, kehrt die App zur
+**Modulauswahl** zurück. Der Reiter bleibt ohne Auswahl geöffnet.
+
+**Neues Volk:** Wähle einen Stand aus, bevor du speicherst. Bestehende
+Völker ohne Stand bleiben bearbeitbar. Die Übersicht zählt nur angegebene Stände.
+
+**Durchsichten, Behandlungen und Fütterungen:** Beim Anlegen und Bearbeiten
+muss das Datum zur ausgewählten Belegung passen. Nachträge sind ab dem
+Erstellungstag möglich. Fehlt das Erstellungsdatum, ergänze es zuerst unter
+**Volk bearbeiten**. Bei einem Datumsfehler bleibt die Eingabemaske offen.
+
+**Neue Zuchtserie:** Gib im Feld „Serie“ einen Namen ein und drücke Tab.
+Die App ergänzt die nächste Nummer je Name: Nach „Buckfast 03“ wird aus
+„Buckfast“ automatisch „Buckfast 04“. „Carnica“ zählt separat. Mit Jahreszahl
+beginnt eine eigene Reihe, etwa „Buckfast 2026-01“. Du kannst die Nummer
+auch selbst eingeben oder den Vorschlag ändern. Beim direkten Speichern
+wird die Nummer ebenfalls ergänzt, sofern sie ins Feld passt.
+
+**Zuchttermine:** Das Umlarvdatum muss zwischen dem 01.01.1900 und dem
+31.12.2100 einschließlich liegen. Berechnete Folgetermine dürfen ins Jahr
+2101 fallen. Sobald Datum und Rasse feststehen, zeigt die Maske die Termine
+an. **Berechnen** setzt den Plan als erste Zeile vor die eigenen Notizen.
+Danach aktualisieren Änderungen an Datum oder Rasse auch diese Zeile automatisch.
+Wiederholtes Berechnen erzeugt keinen zweiten Plan. Erst **Speichern** übernimmt
+die Änderungen.
 
 Über das Menü **Module** lassen sich die Module jederzeit aufrufen; sie
 öffnen sich als Reiter nebeneinander und bleiben parallel offen:
@@ -77,6 +106,8 @@ Bildschirmfoto ohne Bedienung: `.venv/bin/python main.py --screenshot bild.png`
 | `tests/schreibtest_schutz.py` | Prüft, dass Schreibtests nur `biene_app_test` verwenden |
 | `tests/test_schreibtest_schutz.py` | Tests dieser Schutzprüfung (ohne Datenbank) |
 | `tests/test_biene_lesen.py` | Lesen aus `biene` (nur lesend; übersprungen, wenn nicht erreichbar) |
+| `tests/datenbanktest_hilfe.py` | Prüft vor den Datenbanktests, ob PostgreSQL antwortet |
+| `tests/test_datenbankname.py` | Datenbankanzeige und Fehlerprotokoll mit simulierter Verbindung |
 | `tests/test_datenbank_schreiben.py` | Speichern in der Testkopie `biene_app_test`, auch Königin, Zuchtserie, Ernte und Abfüllung (räumt auf) |
 | `sicherungen/` | Sicherungen von `biene` (nur im Projektordner, nicht im Code) |
 | `bienen_app_entwurf.md` · `FORTSCHRITT.md` · `ENTWICKLUNGSVERLAUF.md` | Anforderungen · aktueller Stand und Prüfbelege · archivierter Verlauf |
@@ -115,9 +146,17 @@ Die Schutzprüfung lässt sich ohne Datenbankzugriff testen:
 - `FORTSCHRITT.md`: aktueller Stand, offene Punkte und Prüfbelege.
 - `ENTWICKLUNGSVERLAUF.md`: archivierte frühere Berichte, keine aktuellen Arbeitsanweisungen.
 
-85 Testmethoden sind vorhanden. Bei der neuesten Prüfung am 12. Dezember 2026 bestanden alle 85 Tests, einschließlich der 15 Datenbanktests (Datenbanken `biene` und `biene_app_test` waren erreichbar). Die allgemeine Testanweisung oben umfasst auch Datenbanktests, soweit die jeweiligen Datenbanken erreichbar sind. Ergebnisse der Sicherheitsprüfung stehen in `FORTSCHRITT.md`.
+Von 104 Tests bestanden am 12. Dezember 2026 nach Einführung der Datumsgrenzen für Zuchtserien alle 88 lokalen Tests. Die 16 PostgreSQL-Tests wurden bei diesem Schritt nicht ausgeführt. Nur eine ausbleibende Serverantwort führt zum Überspringen der Testgruppen. Bei erreichbarem Server zählen Anmelde- und SQL-Fehler als Testfehler. Einzelheiten stehen in `FORTSCHRITT.md`.
 
-Altdaten beim Bearbeiten: Bereits gespeicherte Ganzzahlen außerhalb des
+**Bewertungen:** Auch wenn du nur eine Notiz änderst, musst du ungültige
+Altwerte für Sanftmut oder Volksstärke vor dem Speichern auf einen Wert
+von 1 bis 5 oder auf „nicht bewertet“ setzen.
+
+**Freitext:** Beim Speichern entfernt die App Leerzeichen und Leerzeilen am
+Anfang und Ende des gesamten Textes, auch bei unveränderten Feldern.
+Notizen zu Zuchtserien behalten ihre Formatierung.
+
+Andere Altdaten beim Bearbeiten: Bereits gespeicherte Ganzzahlen außerhalb des
 Eingabebereichs und alte Jahresangaben einer Königin bleiben unverändert
 erhalten. Andere Angaben können trotzdem gespeichert werden; die Altwerte
 lassen sich korrigieren oder leeren. Neue und geänderte Eingaben werden

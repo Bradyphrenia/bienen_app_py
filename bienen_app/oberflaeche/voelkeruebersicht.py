@@ -104,9 +104,10 @@ class Voelkeruebersicht(QWidget):
 
     # ------------------------------------------------------------------
     def aktualisieren(self, volk_id: int | None = None) -> None:
-        """Übersicht neu laden; die vorherige Auswahl bleibt erhalten."""
+        """Nur dasselbe Volk wieder auswählen, sonst zurück zur Modulauswahl."""
         if volk_id is None and self.ausgewaehltes_volk():
             volk_id = self.ausgewaehltes_volk().id
+        self.tabelle.selectionModel().clear()
         self.voelker = self.daten.aktive_voelker()
         self.tabelle.setRowCount(len(self.voelker))
         for zeile, volk in enumerate(self.voelker):
@@ -133,12 +134,15 @@ class Voelkeruebersicht(QWidget):
                 if text in ("nicht bewertet", "—", "Erstellungsdatum fehlt"):
                     item.setForeground(GRAU)
                 self.tabelle.setItem(zeile, spalte, item)
-        self.anzahl.setText(f"{len(self.voelker)} aktive Völker · "
-                            f"{len({v.stand for v in self.voelker})} Stände")
+        staende = {v.stand.strip() for v in self.voelker if v.stand and v.stand.strip()}
+        stand_text = "1 Stand" if len(staende) == 1 else f"{len(staende)} Stände"
+        self.anzahl.setText(f"{len(self.voelker)} aktive Völker · {stand_text}")
         ziel = next((i for i, v in enumerate(self.voelker) if v.id == volk_id), None)
         if ziel is not None:
             self.tabelle.selectRow(ziel)
         self._auswahl_geaendert()
+        if volk_id is not None and ziel is None:
+            self.zurueck.emit()
 
     def ausgewaehltes_volk(self) -> Volk | None:
         zeilen = self.tabelle.selectionModel().selectedRows() if self.tabelle else []

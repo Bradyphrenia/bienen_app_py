@@ -18,7 +18,7 @@ from __future__ import annotations
 
 import logging
 
-from .biene_lesen import Datenbestand, datenbankname
+from .biene_lesen import Datenbestand
 from .datenzugriff import BeispielDatenquelle, SpeicherFehler
 from .modelle import (ABFUELLUNG_FELDER, ERNTE_FELDER, KOENIGIN_FELDER, VOLK_FELDER,
                       ZUCHTSERIE_BERECHNET, ZUCHTSERIE_FELDER, Abfuellung, Eintrag,
@@ -33,8 +33,8 @@ class DatenbankDatenquelle(BeispielDatenquelle):
     def __init__(self, bestand: Datenbestand, angaben: str) -> None:
         super().__init__(bestand)
         self._angaben = angaben
-        name = datenbankname(angaben)
-        self.beschreibung = (f"Datenbank „{name}“ – Speichern schreibt in die "
+        self._datenbankname = bestand.datenbankname
+        self.beschreibung = (f"Datenbank „{self._datenbankname}“ – Speichern schreibt in die "
                              "Datenbank. Löschen nur über Navicat.")
 
     # ------------------------------------------------------------------
@@ -61,7 +61,7 @@ class DatenbankDatenquelle(BeispielDatenquelle):
             raise
         except psycopg.Error as fehler:
             log.error("Speichern in %s fehlgeschlagen: %s – %s",
-                      datenbankname(self._angaben), type(fehler).__name__,
+                      self._datenbankname, type(fehler).__name__,
                       getattr(fehler.diag, "message_primary", ""))
             raise SpeicherFehler("Nicht in der Datenbank gespeichert. "
                                  "Details stehen im Protokoll.") from fehler
@@ -87,9 +87,9 @@ class DatenbankDatenquelle(BeispielDatenquelle):
     # ist; Sequenz-Einstellungen und Schema werden nicht verändert.
     def _freie_id(self, verbindung, sequenz: str, tabelle: str) -> int:
         for _ in range(10_000):
-            neue_id = verbindung.execute(f"SELECT nextval('{sequenz}')").fetchone()[0]
+            neue_id = verbindung.execute(f"SELECT nextval('public.{sequenz}')").fetchone()[0]
             # Ohne ONLY: durchsicht schließt behandlung und fuetterung ein.
-            belegt = verbindung.execute(f"SELECT 1 FROM {tabelle} WHERE id = %s",
+            belegt = verbindung.execute(f"SELECT 1 FROM public.{tabelle} WHERE id = %s",
                                         [neue_id]).fetchone()
             if not belegt:
                 return neue_id
@@ -106,7 +106,7 @@ class DatenbankDatenquelle(BeispielDatenquelle):
         """
         import psycopg
 
-        sql = (f"INSERT INTO {tabelle} (id, {', '.join(felder)}) "
+        sql = (f"INSERT INTO public.{tabelle} (id, {', '.join(felder)}) "
                f"VALUES (%s, {', '.join(['%s'] * len(felder))}) "
                f"RETURNING {', '.join(['id', *rueckgabe])}")
         try:
@@ -148,7 +148,7 @@ class DatenbankDatenquelle(BeispielDatenquelle):
         felder = [f for f in felder_der_art(art) if f in werte]
         if not felder:
             return
-        sql = (f"UPDATE ONLY {art} SET {', '.join(f + ' = %s' for f in felder)} "
+        sql = (f"UPDATE ONLY public.{art} SET {', '.join(f + ' = %s' for f in felder)} "
                "WHERE id = %s")
         self._schreiben(sql, [werte[f] for f in felder] + [eintrag_id])
         for f in felder:
@@ -158,9 +158,7 @@ class DatenbankDatenquelle(BeispielDatenquelle):
     # Völker
     # ------------------------------------------------------------------
     def volk_anlegen(self, werte: dict) -> int:
-        if not werte.get("volk"):
-            raise SpeicherFehler("Bitte einen Volksnamen auswählen.")
-        self._erstellt_pruefen(werte)
+        self._neues_volk_pruefen(werte)
         neue_id = self._einfuegen("volk", VOLK_FELDER, werte, "volk_seq", "volk")[0]
         self._voelker.append(Volk(id=neue_id, **{f: werte.get(f) for f in VOLK_FELDER}))
         return neue_id
@@ -172,7 +170,7 @@ class DatenbankDatenquelle(BeispielDatenquelle):
         felder = [f for f in VOLK_FELDER if f != "volk" and f in werte]
         if not felder:
             return
-        sql = (f"UPDATE ONLY volk SET {', '.join(f + ' = %s' for f in felder)} "
+        sql = (f"UPDATE ONLY public.volk SET {', '.join(f + ' = %s' for f in felder)} "
                "WHERE id = %s")
         self._schreiben(sql, [werte[f] for f in felder] + [volk_id])
         for f in felder:
@@ -198,7 +196,7 @@ class DatenbankDatenquelle(BeispielDatenquelle):
         felder = self._koenigin_felder(werte)  # ohne Namen: nach Anlage gesperrt
         if not felder:
             return
-        sql = (f"UPDATE ONLY koenigin SET {', '.join(f + ' = %s' for f in felder)} "
+        sql = (f"UPDATE ONLY public.koenigin SET {', '.join(f + ' = %s' for f in felder)} "
                "WHERE id = %s")
         self._schreiben(sql, [werte[f] for f in felder] + [koenigin_id])
         for f in felder:
@@ -211,7 +209,7 @@ class DatenbankDatenquelle(BeispielDatenquelle):
         App schreibt sie nie selbst und liest sie per ``RETURNING`` zurück,
         damit die Anzeige genau dem gespeicherten Stand entspricht.
         """
-        self._zuchtserie_pruefen(werte, neu=True)
+        self._zuchtserie_pruefen(werte)
         neue_id, *termine = self._einfuegen(
             "zuchtserie", ZUCHTSERIE_FELDER, werte, "zuchtserie_seq", "zuchtserie",
             rueckgabe=ZUCHTSERIE_BERECHNET)
@@ -227,12 +225,12 @@ class DatenbankDatenquelle(BeispielDatenquelle):
         ersetzt die Datenbank die gespeicherten Termine durch berechnete.
         Die Maske weist vorher darauf hin.
         """
-        self._zuchtserie_pruefen(werte, neu=False)
         serie = self._zuchtserie_finden(serie_id)
+        self._zuchtserie_pruefen(werte, serie)
         felder = [f for f in ZUCHTSERIE_FELDER if f in werte]
         if not felder:
             return
-        sql = (f"UPDATE ONLY zuchtserie SET {', '.join(f + ' = %s' for f in felder)} "
+        sql = (f"UPDATE ONLY public.zuchtserie SET {', '.join(f + ' = %s' for f in felder)} "
                f"WHERE id = %s RETURNING {', '.join(ZUCHTSERIE_BERECHNET)}")
         termine = self._schreiben(sql, [werte[f] for f in felder] + [serie_id])
         for f in felder:
@@ -248,7 +246,7 @@ class DatenbankDatenquelle(BeispielDatenquelle):
         felder = [f for f in felder if f in werte]
         if not felder:
             return
-        sql = (f"UPDATE ONLY {tabelle} SET {', '.join(f + ' = %s' for f in felder)} "
+        sql = (f"UPDATE ONLY public.{tabelle} SET {', '.join(f + ' = %s' for f in felder)} "
                "WHERE id = %s")
         self._schreiben(sql, [werte[f] for f in felder] + [datensatz.id])
         for f in felder:

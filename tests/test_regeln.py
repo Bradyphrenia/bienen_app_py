@@ -134,7 +134,7 @@ class SpeicherTests(unittest.TestCase):
         with self.assertRaises(SpeicherFehler):
             self.daten.eintrag_anlegen(DURCHSICHT, {"volk": "Volk 02"})
         with self.assertRaises(SpeicherFehler):
-            self.daten.volk_anlegen({"volk": "Volk 05"})
+            self.daten.volk_anlegen({"volk": "Volk 05", "stand": "HG"})
 
     def test_volksname_nicht_umbenennbar(self) -> None:
         self.daten.volk_aendern(1, {"volk": "Volk 99", "erstellt": date(2024, 5, 2),

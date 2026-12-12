@@ -85,6 +85,8 @@ class ZuchtserienSeite(QWidget):
 
 
 class KoeniginnenSeite(QWidget):
+    auswahl_ausgeblendet = Signal()
+
     SPALTEN = ["Königin", "Jahr", "Rasse", "Zeichnung", "Volk", "Paarung",
                "Züchter", "Status"]
 
@@ -124,6 +126,8 @@ class KoeniginnenSeite(QWidget):
     def aktualisieren(self, koenigin_id: int | None = None) -> None:
         if koenigin_id is None:
             koenigin_id = ausgewaehlte_id(self.tabelle)
+        # Die bisherige Zeilennummer kann nach dem Filtern einer anderen Königin gehören.
+        self.tabelle.selectionModel().clear()
         koeniginnen = self.daten.koenigin_liste(nur_aktive=self.nur_aktive.isChecked())
         self.tabelle.setRowCount(len(koeniginnen))
         for zeile, k in enumerate(koeniginnen):
@@ -135,6 +139,8 @@ class KoeniginnenSeite(QWidget):
         self.anzahl.setText(f"{len(koeniginnen)} {art}, neuester Jahrgang zuerst")
         zeile_auswaehlen(self.tabelle, koenigin_id)
         self._auswahl_geaendert()
+        if koenigin_id is not None and ausgewaehlte_id(self.tabelle) is None:
+            self.auswahl_ausgeblendet.emit()
 
     def _auswahl_geaendert(self) -> None:
         self.bearbeiten_knopf.setEnabled(ausgewaehlte_id(self.tabelle) is not None)
@@ -175,6 +181,7 @@ class ZuchtModul(QWidget):
 
         self.zuchtserien = ZuchtserienSeite(daten)
         self.koeniginnen = KoeniginnenSeite(daten)
+        self.koeniginnen.auswahl_ausgeblendet.connect(self.zurueck.emit)
         self.unterseiten = QTabWidget()
         self.unterseiten.addTab(self.zuchtserien, "Zuchtserien")
         self.unterseiten.addTab(self.koeniginnen, "Königinnen")

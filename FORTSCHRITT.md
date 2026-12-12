@@ -1,6 +1,6 @@
 # Fortschritt – Bienen-App
 
-Stand: 12. Dezember 2026, Altdatenfehler nach Projektanalyse behoben; anschließend Sicherheitsprüfung (siehe Abschnitt unten). Neueste Prüfung: alle 85 Tests bestanden (70 lokale und 15 Datenbanktests; die Datenbanken waren diesmal erreichbar). Die frühere vollständige Prüfung mit 80 Tests bleibt unten als historischer Nachweis erhalten.
+Stand: 12. Dezember 2026, alle 15 Punkte aus `toto.md` entschieden. Neueste Prüfung: alle 88 lokalen Tests bestanden. Frühere Prüfungen sind unten dokumentiert.
 Anforderungen: `bienen_app_entwurf.md`. Bedienung: `README.md`.
 Frühere Berichte unverändert archiviert in `ENTWICKLUNGSVERLAUF.md`.
 
@@ -271,6 +271,80 @@ Vollständiger Lauf `unittest discover -s tests -v` am 12. Dezember 2026:
 `biene_app_test` waren diesmal erreichbar; damit sind auch die 15
 Datenbanktests (6 Lesen aus `biene`, 9 Schreiben in die Testkopie) erneut
 belegt. Die Schreibtests räumen ihre Datensätze im `tearDown` wieder auf.
+
+## Automatische Aktualisierung des Zuchtplans (12. Dezember 2026)
+
+- `zuchtserie_maske.py`: Änderungen an Datum oder Rasse aktualisieren die Vorschau und eine vorhandene Planzeile. „Berechnen“ fügt die Zeile bei Bedarf vor den eigenen Notizen ein. Nur die vollständige erste Planzeile wird ersetzt. Gespeichert wird erst auf ausdrücklichen Wunsch. Damit sind die Punkte 2 und 4 in `toto.md` bearbeitet.
+- `tests/test_zucht.py`: Bestehenden Test zur Rasseänderung angepasst und drei Tests ergänzt. Geprüft wurden unter anderem erneutes Öffnen, Datumswechsel, freie Notizen mit „Umlarven am …“, fehlende Rasse und der Abgleich veralteter Planzeilen beim Speichern.
+- 73 lokale Tests mit `unittest` und Qt offscreen bestanden. Kein Datenbankzugriff. Die Maske fängt einen Datumsüberlauf ab; der direkte Aufruf der Arbeitskopie aus Punkt 15 bleibt offen.
+
+## Datumsprüfung für Einträge (12. Dezember 2026)
+
+- Punkt 1 aus `toto.md`: `regeln.eintragsdatum_pruefen` prüft für Anzeige und Eingabemaske dieselben Belegungsgrenzen. Vor dem Anlegen oder Ändern nennt die Maske bei einem Fehler die nötige Korrektur. Alle Eingaben bleiben erhalten.
+- Drei neue Tests in `tests/test_oberflaeche.py` prüfen die drei Eintragsarten bei wiederverwendetem Volksnamen, die Korrektur auf den Erstellungstag, das Verschieben eines vorhandenen Eintrags und das fehlende Erstellungsdatum. Alle 76 lokalen Tests bestanden (Qt offscreen, kein Datenbankzugriff).
+
+## Datenbankname in der Statuszeile (12. Dezember 2026)
+
+- Punkt 3 aus `toto.md`, Variante A: Beide Betriebsarten übernehmen den Namen aus der beim Laden geöffneten Verbindung. Die frühere Funktion `datenbankname()` wurde entfernt. Bei einem Verbindungsfehler werden keine Teile der Verbindungsangaben als Datenbankname ausgegeben.
+- Zwei neue Tests mit simulierter Verbindung prüfen URLs, wiederholte Parameter, Service-Angaben und Passwortteile im Fehlerfall. Alle 78 lokalen Tests bestanden.
+
+## Rückkehr zur Modulauswahl (12. Dezember 2026)
+
+- Punkt 5 aus `toto.md`, Variante C: Verschwindet ein ausgewähltes Volk oder eine ausgewählte Königin, bleibt der Modulreiter ohne Auswahl offen und die App zeigt die Modulauswahl. Sichtbare Datensätze bleiben anhand ihrer ID ausgewählt.
+- Zwei neue Oberflächentests prüfen Auflösung, Statuswechsel, Filter und erneutes Öffnen. Alle 80 lokalen Tests bestanden (Qt offscreen).
+
+## Altbewertungen (12. Dezember 2026)
+
+Punkt 6 aus `toto.md`, Variante C: Die bestehende Prüfung bleibt gewünscht.
+Auch bei reinen Notizänderungen müssen ungültige Bewertungen in der Maske
+korrigiert oder geleert werden. Entscheidung dokumentiert, keine Codeänderung.
+
+## Freitext (12. Dezember 2026)
+
+Punkt 7 aus `toto.md`, Variante C: Die bisherige Behandlung von Leerzeichen
+und Leerzeilen am Textrand einschließlich der Ausnahme für Zuchtserien bleibt
+bestehen. Entscheidung dokumentiert, keine Codeänderung.
+
+## Nummerierung neuer Zuchtserien (12. Dezember 2026)
+
+- Punkt 8 aus `toto.md`, Variante C: `regeln.serienvorschlag` ermittelt die nächste Nummer je eingegebenem Namen. Die Maske ergänzt sie beim Verlassen des Felds oder beim Speichern einer neuen Serie. Sonderzeichen wie `²` blockieren die Maske nicht mehr.
+- Drei neue Tests prüfen getrennte Reihen, Jahreszahlen, manuelle Nummern, Sonderzeichen, die Feldlänge und das Bearbeiten bestehender Serien. Alle 83 lokalen Tests bestanden (Qt offscreen).
+
+## Höhe der Behandlungsmaske (12. Dezember 2026)
+
+Punkt 9 aus `toto.md`, Variante D: Die Behandlungsmaske bleibt in ihrer bisherigen Form. Die mögliche Einschränkung auf kleinen Bildschirmen ist akzeptiert.
+
+## Festes Schema für Datenbankzugriffe (12. Dezember 2026)
+
+- Punkt 10 aus `toto.md`, Variante A: Leseabfragen, ID-Vergabe, INSERT, UPDATE und die SQL-Anweisungen der Schreibtests verwenden ausdrücklich `public`. Keine Strukturänderung.
+- Alle 83 lokalen Tests und `git diff --check` bestanden. Mit simulierter Verbindung wurden 15 Leseabfragen und 32 Anweisungen zur ID-Vergabe, Anlage und Änderung für alle acht Tabellen auf die Schemaangabe geprüft. PostgreSQL auf `localhost:5432` antwortete nicht; die Prüfung mit echter Datenbank steht aus.
+
+## Erreichbarkeit bei Datenbanktests (12. Dezember 2026)
+
+- Punkt 11 aus `toto.md`, Variante A: `tests/datenbanktest_hilfe.py` prüft die Serverantwort mit libpq. Nur `NO_RESPONSE` überspringt die Testgruppe. Die Schreibtests prüfen den Namen der Testkopie weiterhin vor dem ersten Verbindungsversuch.
+- `unittest discover -s tests`: 83 bestanden, 15 übersprungen. In beiden Testgruppen zusätzlich mit simulierter Verbindung geprüft: Eine fehlende Spalte und eine abgelehnte Anmeldung führen zu Fehlern. `git diff --check` bestanden.
+
+## Rollback bei unerwarteter Trefferzahl (12. Dezember 2026)
+
+- Punkt 12 aus `toto.md`, Variante B: Der Test für null Treffer verwendet `WHERE FALSE`. Ein weiterer Test ändert gezielt zwei selbst angelegte Durchsichten. Nach dem erwarteten Fehler wegen zweier Treffer prüft eine neue Verbindung beide ursprünglichen Notizen.
+- Der reguläre Server war nicht erreichbar. Für die beiden Tests lief eine temporäre PostgreSQL-Instanz mit `biene_app_test` über einen lokalen Socket. Nur das Schema aus `biene_vor_ernte_seq_2026-12-12.dump` wurde geladen, die Daten waren erfunden. Beide Tests bestanden. Eine Kontrollzeile mit ID −1 blieb unverändert, beide Testzeilen waren nach dem Aufräumen entfernt. Die temporäre Instanz wurde beendet und entfernt.
+- Alle 83 lokalen Tests und `git diff --check` bestanden. Die übrigen 14 Datenbanktests wurden bei diesem Schritt nicht ausgeführt.
+
+## Freie Ernte-IDs (12. Dezember 2026)
+
+- Punkt 13 aus `toto.md`, Variante A: `test_ernte_id_aus_sequenz` prüft, dass die ID vorher frei war und nach der Anlage genau einmal vorkommt. Erst nach der Prüfung gegen die vorher belegten IDs wird die Testzeile zum Aufräumen vorgemerkt.
+- Zwei Durchläufe in einer temporären PostgreSQL-Instanz mit `biene_app_test`, dem Schema aus `biene_vor_ernte_seq_2026-12-12.dump`, nachgebildeter `ernte_seq` und erfundenen Daten: Bei belegten IDs 1, 2, 3, 5 und 6 wurden nacheinander 4 und 7 vergeben. Beide Durchläufe bestanden. Nach jedem Durchlauf waren nur die ursprünglichen IDs vorhanden. `git diff --check` bestanden.
+
+## Stand bei neuen Völkern (12. Dezember 2026)
+
+- Punkt 14 aus `toto.md`, Variante C: Bei Neuanlage ist der Stand als Pflichtfeld gekennzeichnet. Beide Datenquellen prüfen ihn vor dem Speichern. Bestehende Völker ohne Stand bleiben bearbeitbar und erhöhen die Anzahl der Stände nicht.
+- Zwei neue Oberflächentests, alle 85 lokalen Tests bestanden. Für die PostgreSQL-Datenquelle zusätzlich mit simulierter SQL-Ausführung geprüft: `None`, leerer Text und reine Leerzeichen werden vor dem INSERT abgelehnt. Keine Datenbankänderung.
+
+## Umlarvdatum und Abschluss der Fehlerliste (12. Dezember 2026)
+
+- Punkt 15, Variante B: Das Umlarvdatum ist auf 01.01.1900 bis 31.12.2100 einschließlich begrenzt. Vorschau und beide Datenquellen prüfen den Bereich vor der Berechnung bzw. Speicherung. Eine ungültige Eingabe kann in der Maske korrigiert werden. Die Folgetermine dürfen ins Jahr 2101 fallen.
+- Drei neue Tests für Grenztage, abgelehnte Neuanlagen und Änderungen sowie Korrektur in der Maske. Alle 88 lokalen Tests und `git diff --check` bestanden. PostgreSQL-Datenquelle zusätzlich mit simulierter SQL-Ausführung geprüft, auch bei Teiländerungen. Die 16 Datenbanktests wurden in diesem Schritt nicht ausgeführt.
+- Alle 15 Punkte entschieden: 12 Änderungen umgesetzt, bei 6, 7 und 9 bleibt das bisherige Verhalten bestehen.
 
 ## Nächster Schritt
 
