@@ -4,9 +4,11 @@ Lokale PySide6-Desktop-Anwendung nach `bienen_app_entwurf.md`. Beim Start
 werden die Daten aus der lokalen PostgreSQL-Datenbank `biene` geladen
 (Zugangsdaten wie bei psql aus `~/.pgpass`). **Speichern in den Masken
 schreibt in die Datenbank** (vom Nutzer freigegeben am 4. Dezember 2026).
-Löschen gibt es in der App nicht – nur über Navicat. Ist die Datenbank nicht
-erreichbar, erscheinen erfundene Beispieldaten; die Statuszeile unten zeigt
-immer, womit gearbeitet wird. Den Datenbanknamen übernimmt die App beim
+Löschen gibt es in der App nicht – nur über Navicat. Kann die App die Daten
+beim Start nicht laden, erscheint eine Warnung. Nach dem Start von PostgreSQL
+kannst du **Erneut versuchen**, **Beispieldaten verwenden** oder **Beenden**
+wählen. Änderungen an Beispieldaten gehen beim Beenden verloren.
+Die Statuszeile unten zeigt die Datenquelle. Den Datenbanknamen übernimmt die App beim
 Laden aus der geöffneten PostgreSQL-Verbindung. Für Tabellen und Sequenzen
 verwendet die App beim Lesen und Schreiben ausdrücklich das Schema `public`.
 
@@ -75,6 +77,8 @@ python3.11 -m venv .venv            # einmalig, nur im Projektordner
 Tests: `.venv/bin/python -m unittest discover -s tests -v`
 
 Bildschirmfoto ohne Bedienung: `.venv/bin/python main.py --screenshot bild.png`
+Bei einem Ladefehler endet dieser Aufruf mit Fehlercode 1. Für ein Bild mit
+erfundenen Daten zusätzlich `--beispieldaten` angeben.
 
 ## Was liegt wo?
 
@@ -146,7 +150,7 @@ Die Schutzprüfung lässt sich ohne Datenbankzugriff testen:
 - `FORTSCHRITT.md`: aktueller Stand, offene Punkte und Prüfbelege.
 - `ENTWICKLUNGSVERLAUF.md`: archivierte frühere Berichte, keine aktuellen Arbeitsanweisungen.
 
-Von 104 Tests bestanden am 12. Dezember 2026 nach Einführung der Datumsgrenzen für Zuchtserien alle 88 lokalen Tests. Die 16 PostgreSQL-Tests wurden bei diesem Schritt nicht ausgeführt. Nur eine ausbleibende Serverantwort führt zum Überspringen der Testgruppen. Bei erreichbarem Server zählen Anmelde- und SQL-Fehler als Testfehler. Einzelheiten stehen in `FORTSCHRITT.md`.
+Von 107 Tests bestanden am 12. Dezember 2026 nach Einführung des Startdialogs alle 91 lokalen Tests. Die 16 PostgreSQL-Tests wurden bei diesem Schritt nicht ausgeführt. Nur eine ausbleibende Serverantwort führt zum Überspringen der Testgruppen. Bei erreichbarem Server zählen Anmelde- und SQL-Fehler als Testfehler. Einzelheiten stehen in `FORTSCHRITT.md`.
 
 **Bewertungen:** Auch wenn du nur eine Notiz änderst, musst du ungültige
 Altwerte für Sanftmut oder Volksstärke vor dem Speichern auf einen Wert

@@ -15,8 +15,12 @@ from pathlib import Path
 os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 
+from PySide6.QtCore import QTimer  # noqa: E402
 from PySide6.QtWidgets import QApplication, QMessageBox  # noqa: E402
 
+import main  # noqa: E402
+from bienen_app.biene_lesen import Datenbestand, LeseFehler  # noqa: E402
+from bienen_app.datenbank_schreiben import DatenbankDatenquelle  # noqa: E402
 from bienen_app.datenzugriff import BeispielDatenquelle  # noqa: E402
 from bienen_app.modelle import BEHANDLUNG, DURCHSICHT, FUETTERUNG  # noqa: E402
 from bienen_app.oberflaeche.eintrag_maske import EintragMaske  # noqa: E402
@@ -27,6 +31,46 @@ from bienen_app.oberflaeche.volk_maske import VolkMaske
 from bienen_app.oberflaeche.eingabefelder import EingabeFehler, GanzzahlFeld, KommazahlFeld
 
 app = QApplication.instance() or QApplication([])
+
+
+class StartdialogTests(unittest.TestCase):
+    def _klick_planen(self, text: str) -> None:
+        def klicken():
+            dialog = app.activeModalWidget()
+            for knopf in dialog.buttons():
+                if knopf.text() == text:
+                    knopf.click()
+                    return
+            dialog.reject()
+
+        QTimer.singleShot(0, klicken)
+
+    def test_erneut_versuchen_behaelt_betriebsart(self) -> None:
+        for nur_lesen in (False, True):
+            bestand = Datenbestand(datenbankname="biene", beschreibung="Nur lesend")
+            with self.subTest(nur_lesen=nur_lesen), patch.object(
+                    main, "bestand_lesen", side_effect=[LeseFehler(), bestand]) as lesen:
+                self._klick_planen("Erneut versuchen")
+                daten = main.datenquelle_beim_start(False, nur_lesen)
+                self.assertEqual(lesen.call_count, 2)
+                self.assertEqual(isinstance(daten, DatenbankDatenquelle), not nur_lesen)
+                self.assertEqual(daten.aktive_voelker(), [])
+
+    def test_beispieldaten_nur_auf_wunsch(self) -> None:
+        with patch.object(main, "bestand_lesen", side_effect=LeseFehler()) as lesen:
+            self._klick_planen("Beispieldaten verwenden")
+            daten = main.datenquelle_beim_start(False, False)
+            self.assertIn("Beispieldaten", daten.beschreibung)
+            self.assertTrue(daten.aktive_voelker())
+            main.datenquelle_beim_start(True, False)
+            lesen.assert_called_once()
+
+    def test_beenden_und_fenster_schliessen_ohne_datenquelle(self) -> None:
+        with patch.object(main, "bestand_lesen", side_effect=LeseFehler()):
+            self._klick_planen("Beenden")
+            self.assertIsNone(main.datenquelle_beim_start(False, False))
+            QTimer.singleShot(0, lambda: app.activeModalWidget().close())
+            self.assertIsNone(main.datenquelle_beim_start(False, False))
 
 
 class MaskenTests(unittest.TestCase):

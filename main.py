@@ -15,9 +15,10 @@ import sys
 from pathlib import Path
 
 from PySide6.QtCore import Qt, QTimer
-from PySide6.QtWidgets import QApplication
+from PySide6.QtWidgets import QApplication, QMessageBox
 
-from bienen_app.biene_lesen import LeseFehler, bestand_lesen, verbindungsangaben
+from bienen_app.biene_lesen import (STANDARD_VERBINDUNG, LeseFehler, bestand_lesen,
+                                     verbindungsangaben)
 from bienen_app.datenbank_schreiben import DatenbankDatenquelle
 from bienen_app.datenzugriff import BeispielDatenquelle
 from bienen_app.oberflaeche.hauptfenster import Hauptfenster
@@ -39,24 +40,44 @@ def datenquelle_oeffnen(nur_beispieldaten: bool,
     """Daten aus der Datenbank laden (Standard: „biene“).
 
     Standard (vom Nutzer freigegeben): Speichern schreibt in die Datenbank.
-    Mit ``nur_lesen`` ändert Speichern nur die Arbeitskopie. Ist die
-    Datenbank nicht erreichbar, erscheinen Beispieldaten – deutlich angezeigt,
-    damit niemand sie für echte Daten hält. Geladen wird immer in einer
-    Nur-Lese-Sitzung; geschrieben wird nur beim Speichern.
+    Mit ``nur_lesen`` ändert Speichern nur die Arbeitskopie. Der Aufrufer
+    behandelt Ladefehler, damit Beispieldaten eine bewusste Wahl bleiben.
     """
     if nur_beispieldaten:
         return BeispielDatenquelle()
     angaben = verbindungsangaben()
-    try:
-        bestand = bestand_lesen(angaben)
-    except LeseFehler as fehler:
-        daten = BeispielDatenquelle()
-        daten.beschreibung = (f"{fehler} Es werden erfundene Beispieldaten angezeigt "
-                              "(Details im Protokoll).")
-        return daten
+    bestand = bestand_lesen(angaben)
     if nur_lesen:
         return BeispielDatenquelle(bestand)
     return DatenbankDatenquelle(bestand, angaben)
+
+
+def datenquelle_beim_start(beispieldaten: bool, nur_lesen: bool) -> BeispielDatenquelle | None:
+    while True:
+        try:
+            return datenquelle_oeffnen(beispieldaten, nur_lesen)
+        except LeseFehler as fehler:
+            dialog = QMessageBox()
+            dialog.setIcon(QMessageBox.Warning)
+            dialog.setWindowTitle("Bienen-App – Datenbank nicht verfügbar")
+            ziel = ("die Produktivdatenbank „biene“"
+                    if verbindungsangaben() == STANDARD_VERBINDUNG
+                    else "die konfigurierte Datenbank")
+            dialog.setText(f"Die App konnte {ziel} nicht laden.")
+            dialog.setInformativeText(
+                "Bitte prüfen Sie, ob PostgreSQL läuft, und versuchen Sie es erneut.\n\n"
+                "Beispieldaten sind erfunden. Änderungen daran gehen beim Beenden verloren.")
+            dialog.setDetailedText(f"{fehler}\nWeitere Informationen: bienen_app.log")
+            erneut = dialog.addButton("Erneut versuchen", QMessageBox.AcceptRole)
+            beispiele = dialog.addButton("Beispieldaten verwenden", QMessageBox.ActionRole)
+            ende = dialog.addButton("Beenden", QMessageBox.RejectRole)
+            dialog.setDefaultButton(erneut)
+            dialog.setEscapeButton(ende)
+            dialog.exec()
+            if dialog.clickedButton() is beispiele:
+                return BeispielDatenquelle()
+            if dialog.clickedButton() is not erneut:
+                return None
 
 
 def bildschirmfoto_aufnehmen(fenster: Hauptfenster, ziel: str, app: QApplication) -> None:
@@ -97,8 +118,18 @@ def main() -> int:
     # Weiterzeichnen, auch wenn das Fenster nicht im Vordergrund ist.
     app.setQuitOnLastWindowClosed(True)
 
-    fenster = Hauptfenster(datenquelle_oeffnen(argumente.beispieldaten,
-                                               argumente.nur_lesen))
+    if argumente.screenshot:
+        # Unbeaufsichtigte Bildschirmfotos dürfen nicht auf einen Klick warten.
+        try:
+            daten = datenquelle_oeffnen(argumente.beispieldaten, argumente.nur_lesen)
+        except LeseFehler as fehler:
+            print(fehler, file=sys.stderr)
+            return 1
+    else:
+        daten = datenquelle_beim_start(argumente.beispieldaten, argumente.nur_lesen)
+        if daten is None:
+            return 0
+    fenster = Hauptfenster(daten)
     if argumente.screenshot:
         Path(argumente.screenshot).parent.mkdir(parents=True, exist_ok=True)
         bildschirmfoto_aufnehmen(fenster, argumente.screenshot, app)

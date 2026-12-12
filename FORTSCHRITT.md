@@ -1,6 +1,6 @@
 # Fortschritt – Bienen-App
 
-Stand: 12. Dezember 2026, alle 15 Punkte aus `toto.md` entschieden. Neueste Prüfung: alle 88 lokalen Tests bestanden. Frühere Prüfungen sind unten dokumentiert.
+Stand: 12. Dezember 2026, Startdialog bei Datenbankfehlern ergänzt. Neueste Prüfung: alle 91 lokalen Tests bestanden. Frühere Prüfungen sind unten dokumentiert.
 Anforderungen: `bienen_app_entwurf.md`. Bedienung: `README.md`.
 Frühere Berichte unverändert archiviert in `ENTWICKLUNGSVERLAUF.md`.
 
@@ -22,7 +22,7 @@ Frühere Berichte unverändert archiviert in `ENTWICKLUNGSVERLAUF.md`.
 - Standardmäßig schreibt Speichern aus den Masken über `DatenbankDatenquelle` in die ausgewählte Datenbank. Die Freigabe wurde im bisherigen Projektbericht festgehalten; das ist der aktuelle implementierte Betriebsmodus.
 - Jede Speicherung verwendet eine eigene Transaktion; Änderungen mit `UPDATE ONLY` und Prüfung auf genau einen Datensatz. Die Arbeitskopie wird erst nach erfolgreichem Commit angepasst.
 - Neue IDs werden mit `nextval` auf freie Verwendung in der Tabellenfamilie geprüft. Dabei erhöht sich der Sequenzzähler; das gilt auch bei späterem Rollback. Keine Schemaänderung oder Änderung der Sequenzdefinition.
-- `--nur-lesen`: echte Daten laden, Änderungen nur in der Arbeitskopie. `--beispieldaten`: erfundene Daten. Beide verlieren Änderungen beim Beenden. Bei Ladefehlern erfolgt ein gekennzeichneter Rückfall auf Beispieldaten.
+- `--nur-lesen`: echte Daten laden, Änderungen nur in der Arbeitskopie. `--beispieldaten`: erfundene Daten. Beide verlieren Änderungen beim Beenden. Bei Ladefehlern fragt die App vor dem Wechsel zu Beispieldaten nach.
 - Auswahlquellen im Code: `koenigin.koenigin`, `mengeneinheit.mengeneinheit`, `stand.kuerzel`, `zuechter.kuerzel`, `paarung.art` (ohne Füll-Leerzeichen).
 - Geschrieben wird in `volk`, `durchsicht`, `behandlung`, `fuetterung`, `koenigin`, `zuchtserie`, `ernte`, `abfuellung`. Auswahlquellen zusätzlich `honigsorte` (leer), `behaelter`. Freie ids auch für `koenigin_seq`/`zuchtserie_seq`, die ebenfalls hinter den größten ids liegen.
 - Vereinbarter Navicat-Ablauf: App vollständig beenden, Änderungen in Navicat abschließen, App neu starten. Kein gleichzeitiges Bearbeiten; zusätzliche Konfliktprüfung und manuelles Neuladen vorerst nicht erforderlich.
@@ -345,6 +345,11 @@ Punkt 9 aus `toto.md`, Variante D: Die Behandlungsmaske bleibt in ihrer bisherig
 - Punkt 15, Variante B: Das Umlarvdatum ist auf 01.01.1900 bis 31.12.2100 einschließlich begrenzt. Vorschau und beide Datenquellen prüfen den Bereich vor der Berechnung bzw. Speicherung. Eine ungültige Eingabe kann in der Maske korrigiert werden. Die Folgetermine dürfen ins Jahr 2101 fallen.
 - Drei neue Tests für Grenztage, abgelehnte Neuanlagen und Änderungen sowie Korrektur in der Maske. Alle 88 lokalen Tests und `git diff --check` bestanden. PostgreSQL-Datenquelle zusätzlich mit simulierter SQL-Ausführung geprüft, auch bei Teiländerungen. Die 16 Datenbanktests wurden in diesem Schritt nicht ausgeführt.
 - Alle 15 Punkte entschieden: 12 Änderungen umgesetzt, bei 6, 7 und 9 bleibt das bisherige Verhalten bestehen.
+
+## Startdialog bei Ladefehlern (12. Dezember 2026)
+
+- `main.py`: „Erneut versuchen“ behält den Betriebsmodus bei. „Beispieldaten verwenden“ öffnet die flüchtige Arbeitskopie. „Beenden“, Escape und Schließen brechen den Start ab. Unbeaufsichtigte Bildschirmfotos melden Ladefehler ohne Dialog.
+- Drei neue Qt-Tests mit simulierten Ladefehlern prüfen die Dialogauswahl, beide Betriebsarten beim erneuten Versuch und das Schließen des Fensters. Alle 91 lokalen Tests und `git diff --check` bestanden.
 
 ## Nächster Schritt
 
