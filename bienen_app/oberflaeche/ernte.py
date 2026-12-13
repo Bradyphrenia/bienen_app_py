@@ -9,10 +9,11 @@ from __future__ import annotations
 
 from PySide6.QtCore import Qt, Signal
 from PySide6.QtGui import QFont
-from PySide6.QtWidgets import (QDialog, QHBoxLayout, QLabel, QPushButton, QTabWidget,
+from PySide6.QtWidgets import (QComboBox, QDialog, QHBoxLayout, QLabel, QPushButton, QTabWidget,
                                QVBoxLayout, QWidget)
 
-from ..datenzugriff import BeispielDatenquelle
+from ..datenzugriff import Datenquelle, OHNE_DATUM
+from .laden import Laden, dialog_laden
 from .eingabefelder import datum_text
 from .ernte_masken import AbfuellungMaske, ErnteMaske, SchleuderungMaske
 from .listenhilfen import (ausgewaehlte_id, tabelle_anlegen, zeile_auswaehlen,
@@ -37,10 +38,12 @@ class _ListenSeite(QWidget):
     SPALTEN: list[str] = []
     NEU_TEXT = ""
     BEARBEITEN_TEXT = ""
+    TABELLE: str
 
-    def __init__(self, daten: BeispielDatenquelle) -> None:
+    def __init__(self, daten: Datenquelle) -> None:
         super().__init__()
         self.daten = daten
+        self.laden = Laden(self, daten.hintergrund)
         layout = QVBoxLayout(self)
         kopf = QHBoxLayout()
         self.anzahl = QLabel("")
@@ -49,6 +52,9 @@ class _ListenSeite(QWidget):
         neu.clicked.connect(self.neu)
         kopf.addWidget(self.anzahl)
         kopf.addStretch(1)
+        self.jahr_filter = QComboBox()
+        self.jahr_filter.currentIndexChanged.connect(lambda: self.aktualisieren())
+        kopf.addWidget(self.jahr_filter)
         kopf.addWidget(neu)
         layout.addLayout(kopf)
 
@@ -64,17 +70,42 @@ class _ListenSeite(QWidget):
         leiste.addWidget(self.bearbeiten_knopf)
         leiste.addStretch(1)
         layout.addLayout(leiste)
-        self.aktualisieren()
+        self._auswahl_geaendert()
 
     def _auswahl_geaendert(self) -> None:
         self.bearbeiten_knopf.setEnabled(ausgewaehlte_id(self.tabelle) is not None)
 
     def _maske_oeffnen(self, maske: QDialog, datensatz_id: int | None) -> None:
         if maske.exec() == QDialog.Accepted:
-            self.aktualisieren(datensatz_id)
+            self.aktualisieren(datensatz_id if datensatz_id is not None else maske.neue_id)
 
     def aktualisieren(self, datensatz_id: int | None = None) -> None:
-        raise NotImplementedError
+        if datensatz_id is None:
+            datensatz_id = ausgewaehlte_id(self.tabelle)
+        daten, tabelle = self.daten, self.TABELLE
+        lesen = {"ernte": daten.ernten_liste, "schleuderung": daten.schleuderungen_liste,
+                 "abfuellung": daten.abfuellungen_liste}[tabelle]
+        jahr = self.jahr_filter.currentData()
+
+        def laden():
+            jahre = daten.jahre(tabelle)
+            auswahl = jahr if jahr in jahre or jahr == OHNE_DATUM else None
+            return jahre, auswahl, lesen(auswahl)
+
+        def anzeigen(ergebnis):
+            jahre, auswahl, liste = ergebnis
+            self.jahr_filter.blockSignals(True)
+            self.jahr_filter.clear()
+            self.jahr_filter.addItem("Alle Jahre", None)
+            for wert in jahre:
+                self.jahr_filter.addItem(str(wert), wert)
+            self.jahr_filter.addItem("Ohne Datum", OHNE_DATUM)
+            self.jahr_filter.setCurrentIndex(max(0, self.jahr_filter.findData(auswahl)))
+            self.jahr_filter.blockSignals(False)
+            self.tabelle.selectionModel().clear()
+            self._anzeigen(liste, datensatz_id)
+
+        self.laden.starten(laden, anzeigen)
 
     def neu(self) -> None:
         raise NotImplementedError
@@ -84,14 +115,12 @@ class _ListenSeite(QWidget):
 
 
 class ErntenSeite(_ListenSeite):
+    TABELLE = "ernte"
     SPALTEN = ["Datum", "Volk", "Honigsorte", "Menge"]
     NEU_TEXT = "Neue Ernte …"
     BEARBEITEN_TEXT = "Ernte bearbeiten …"
 
-    def aktualisieren(self, datensatz_id: int | None = None) -> None:
-        if datensatz_id is None:
-            datensatz_id = ausgewaehlte_id(self.tabelle)
-        ernten = self.daten.ernten_liste()
+    def _anzeigen(self, ernten: list, datensatz_id: int | None) -> None:
         self.tabelle.setRowCount(len(ernten))
         for zeile, e in enumerate(ernten):
             zeile_fuellen(self.tabelle, zeile, [
@@ -101,9 +130,11 @@ class ErntenSeite(_ListenSeite):
         zeile_auswaehlen(self.tabelle, datensatz_id)
         self._auswahl_geaendert()
 
+    @dialog_laden
     def neu(self) -> None:
         self._maske_oeffnen(ErnteMaske(self.daten, None, self), None)
 
+    @dialog_laden
     def bearbeiten(self) -> None:
         ernte_id = ausgewaehlte_id(self.tabelle)
         if ernte_id is not None:
@@ -112,14 +143,12 @@ class ErntenSeite(_ListenSeite):
 
 
 class SchleuderungenSeite(_ListenSeite):
+    TABELLE = "schleuderung"
     SPALTEN = ["Datum", "Stand", "Honigsorte", "Charge", "Menge", "Wassergehalt", "Notiz"]
     NEU_TEXT = "Neue Schleuderung …"
     BEARBEITEN_TEXT = "Schleuderung bearbeiten …"
 
-    def aktualisieren(self, datensatz_id: int | None = None) -> None:
-        if datensatz_id is None:
-            datensatz_id = ausgewaehlte_id(self.tabelle)
-        schleuderungen = self.daten.schleuderungen_liste()
+    def _anzeigen(self, schleuderungen: list, datensatz_id: int | None) -> None:
         self.tabelle.setRowCount(len(schleuderungen))
         for zeile, s in enumerate(schleuderungen):
             zeile_fuellen(self.tabelle, zeile, [
@@ -132,9 +161,11 @@ class SchleuderungenSeite(_ListenSeite):
         zeile_auswaehlen(self.tabelle, datensatz_id)
         self._auswahl_geaendert()
 
+    @dialog_laden
     def neu(self) -> None:
         self._maske_oeffnen(SchleuderungMaske(self.daten, None, self), None)
 
+    @dialog_laden
     def bearbeiten(self) -> None:
         schleuderung_id = ausgewaehlte_id(self.tabelle)
         if schleuderung_id is not None:
@@ -143,14 +174,12 @@ class SchleuderungenSeite(_ListenSeite):
 
 
 class AbfuellungenSeite(_ListenSeite):
+    TABELLE = "abfuellung"
     SPALTEN = ["Datum", "Charge", "Honigsorte", "Behälter", "Anzahl", "Wassergehalt"]
     NEU_TEXT = "Neue Abfüllung …"
     BEARBEITEN_TEXT = "Abfüllung bearbeiten …"
 
-    def aktualisieren(self, datensatz_id: int | None = None) -> None:
-        if datensatz_id is None:
-            datensatz_id = ausgewaehlte_id(self.tabelle)
-        abfuellungen = self.daten.abfuellungen_liste()
+    def _anzeigen(self, abfuellungen: list, datensatz_id: int | None) -> None:
         self.tabelle.setRowCount(len(abfuellungen))
         for zeile, a in enumerate(abfuellungen):
             zeile_fuellen(self.tabelle, zeile, [
@@ -161,9 +190,11 @@ class AbfuellungenSeite(_ListenSeite):
         zeile_auswaehlen(self.tabelle, datensatz_id)
         self._auswahl_geaendert()
 
+    @dialog_laden
     def neu(self) -> None:
         self._maske_oeffnen(AbfuellungMaske(self.daten, None, self), None)
 
+    @dialog_laden
     def bearbeiten(self) -> None:
         abfuellung_id = ausgewaehlte_id(self.tabelle)
         if abfuellung_id is not None:
@@ -174,7 +205,7 @@ class AbfuellungenSeite(_ListenSeite):
 class ErnteModul(QWidget):
     zurueck = Signal()
 
-    def __init__(self, daten: BeispielDatenquelle) -> None:
+    def __init__(self, daten: Datenquelle) -> None:
         super().__init__()
         layout = QVBoxLayout(self)
         layout.setContentsMargins(16, 14, 16, 14)
@@ -197,9 +228,8 @@ class ErnteModul(QWidget):
         self.unterseiten.addTab(self.ernten, "Ernte")
         self.unterseiten.addTab(self.schleuderungen, "Schleuderung")
         self.unterseiten.addTab(self.abfuellungen, "Abfüllung")
+        self.unterseiten.currentChanged.connect(self.aktualisieren)
         layout.addWidget(self.unterseiten, 1)
 
     def aktualisieren(self) -> None:
-        self.ernten.aktualisieren()
-        self.schleuderungen.aktualisieren()
-        self.abfuellungen.aktualisieren()
+        self.unterseiten.currentWidget().aktualisieren()

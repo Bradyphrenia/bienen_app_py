@@ -13,7 +13,7 @@ from PySide6.QtWidgets import (
     QLabel, QMainWindow, QPushButton, QTabBar, QTabWidget, QVBoxLayout, QWidget,
 )
 
-from ..datenzugriff import BeispielDatenquelle
+from ..datenzugriff import Datenquelle
 from .ernte import TITEL_ERNTE, ErnteModul
 from .gewichte import TITEL_GEWICHTE, GewichteModul
 from .voelkeruebersicht import Voelkeruebersicht
@@ -25,7 +25,7 @@ TITEL_ZUCHT = "Zucht & Königinnen"
 
 
 class Hauptfenster(QMainWindow):
-    def __init__(self, daten: BeispielDatenquelle) -> None:
+    def __init__(self, daten: Datenquelle) -> None:
         super().__init__()
         self.resize(1000, 600)
 
@@ -38,8 +38,7 @@ class Hauptfenster(QMainWindow):
         self.setCentralWidget(self.seiten)
 
         self.modulauswahl = self._modulauswahl_anlegen()
-        # Alle Module teilen dieselbe Datenquelle. Beim Wechseln werden weder
-        # Daten neu geladen noch die Auswahl des Volkes vergessen.
+        # Die Konstruktoren bauen nur Widgets, ohne Fachdaten zu lesen.
         self.voelkeruebersicht = Voelkeruebersicht(daten)
         self.voelkeruebersicht.zurueck.connect(self.module_zeigen)
         self.zucht = ZuchtModul(daten)
@@ -161,7 +160,6 @@ class Hauptfenster(QMainWindow):
         self._modul_zeigen(self.voelkeruebersicht, TITEL_VOELKER)
 
     def zucht_oeffnen(self) -> None:
-        # Neu einlesen aus der Arbeitskopie, z. B. nach einem neuen Volksnamen.
         self.zucht.aktualisieren()
         self._modul_zeigen(self.zucht, TITEL_ZUCHT)
 
@@ -170,6 +168,8 @@ class Hauptfenster(QMainWindow):
         self._modul_zeigen(self.ernte, TITEL_ERNTE)
 
     def gewichte_oeffnen(self) -> None:
+        if self.seiten.indexOf(self.gewichte) < 0:
+            self.gewichte.aktualisieren()
         self._modul_zeigen(self.gewichte, TITEL_GEWICHTE)
 
     def module_zeigen(self) -> None:

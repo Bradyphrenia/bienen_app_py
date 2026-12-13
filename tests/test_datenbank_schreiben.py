@@ -15,6 +15,7 @@ import sys
 import unittest
 from datetime import date, datetime
 from pathlib import Path
+from unittest.mock import patch
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 
@@ -22,8 +23,8 @@ from datenbanktest_hilfe import postgres_erforderlich  # noqa: E402
 from bienen_app.biene_lesen import bestand_lesen  # noqa: E402
 from schreibtest_schutz import testverbindung_pruefen  # noqa: E402
 from bienen_app.datenbank_schreiben import DatenbankDatenquelle  # noqa: E402
-from bienen_app.datenzugriff import SpeicherFehler  # noqa: E402
-from bienen_app.modelle import BEHANDLUNG, DURCHSICHT  # noqa: E402
+from bienen_app.datenzugriff import BeispielDatenquelle, SpeicherFehler  # noqa: E402
+from bienen_app.modelle import BEHANDLUNG, DURCHSICHT, Volk  # noqa: E402
 
 TEST_DB = os.environ.get("BIENEN_TEST_DB",
                          "host=localhost port=5432 dbname=biene_app_test connect_timeout=5")
@@ -42,7 +43,10 @@ def sql(anweisung: str, parameter: tuple = ()):
 @postgres_erforderlich(TEST_DB)
 class SchreibTests(unittest.TestCase):
     def setUp(self) -> None:
-        self.daten = DatenbankDatenquelle(bestand_lesen(TEST_DB), TEST_DB)
+        import main
+        with patch.dict(os.environ, BIENEN_DB=TEST_DB):
+            self.daten = main.datenquelle_oeffnen(False)
+        self.addCleanup(self.daten.schliessen)
         self.volk = self.daten.aktive_voelker()[0]
         self.neue_eintraege: list[tuple[str, int]] = []
         self.neue_voelker: list[int] = []
@@ -94,6 +98,9 @@ class SchreibTests(unittest.TestCase):
         if not doppelt:
             self.skipTest("keine doppelte id in der Testkopie")
         eintrag_id = doppelt[0][0]
+        for art in (DURCHSICHT, BEHANDLUNG):
+            eintrag = self.daten.eintrag_laden(art, eintrag_id)
+            self.assertEqual((eintrag.art, eintrag.id), (art, eintrag_id))
         memo_d = sql("SELECT memo FROM ONLY public.durchsicht WHERE id = %s", (eintrag_id,))[0][0]
         memo_b = sql("SELECT memo FROM public.behandlung WHERE id = %s", (eintrag_id,))[0][0]
         try:
@@ -136,14 +143,72 @@ class SchreibTests(unittest.TestCase):
         alt = os.environ.get("BIENEN_DB")
         os.environ["BIENEN_DB"] = TEST_DB
         try:
-            self.assertIsInstance(main.datenquelle_oeffnen(False), DatenbankDatenquelle)
-            self.assertNotIsInstance(main.datenquelle_oeffnen(False, nur_lesen=True),
-                                     DatenbankDatenquelle)
+            for nur_lesen in (False, True):
+                daten = main.datenquelle_oeffnen(False, nur_lesen)
+                self.addCleanup(daten.schliessen)
+                self.assertEqual(isinstance(daten, DatenbankDatenquelle), not nur_lesen)
+                self.assertIn("biene_app_test", daten.beschreibung)
         finally:
             if alt is None:
                 os.environ.pop("BIENEN_DB")
             else:
                 os.environ["BIENEN_DB"] = alt
+
+    def test_belegungen_und_grenztage_wie_regeln(self) -> None:
+        bestand = bestand_lesen(TEST_DB)
+        lokal = BeispielDatenquelle(bestand)
+        name = self.volk.volk
+        tage = sorted({e.wert("datum") for e in bestand.eintraege
+                       if e.wert("volk") == name and e.wert("datum")})
+        self.assertGreater(len(tage), 2)
+        for beginn, ende in [(tage[0], tage[1]), (tage[2], None), (None, None)]:
+            volk = Volk(volk=name, erstellt=beginn, aufgeloest=ende)
+            self.assertEqual(self.daten.eintraege(volk), lokal.eintraege(volk))
+        self.assertEqual(self.daten.eintraege(Volk(volk=" ", erstellt=tage[0])), [])
+
+    def test_uebersicht_wie_regeln_mit_zwei_abfragen(self) -> None:
+        referenz = BeispielDatenquelle(bestand_lesen(TEST_DB)).uebersicht()
+        self.assertGreater(len(referenz), 1)
+        original = self.daten._lesen
+        for anzahl in (1, len(referenz)):
+            def lesen(sql, parameter=()):
+                if "FROM ONLY public.volk " in sql:
+                    sql += " LIMIT %s"
+                    parameter += (anzahl,)
+                return original(sql, parameter)
+
+            with patch.object(self.daten, "_lesen", side_effect=lesen) as zugriff:
+                stand = self.daten.uebersicht()
+                self.assertEqual(len(stand), anzahl)
+                self.assertEqual(zugriff.call_count, 2)
+                for zeile in stand:
+                    self.assertIn(zeile, referenz)
+
+    def test_sitzung_filter_und_seiten_ohne_schreibzugriff(self) -> None:
+        import main
+        import psycopg
+        with patch.dict(os.environ, BIENEN_DB=TEST_DB):
+            daten = main.datenquelle_oeffnen(False, True)
+        self.addCleanup(daten.schliessen)
+        with daten.verbindung() as db:
+            self.assertEqual(db.execute("SHOW transaction_read_only").fetchone()[0], "on")
+        # Auch die Negativprobe ausschließlich auf der geprüften Testkopie.
+        with self.assertRaises(psycopg.errors.ReadOnlySqlTransaction), daten.verbindung() as db:
+            db.execute("SELECT id FROM public.volk WHERE FALSE FOR UPDATE")
+        alt = daten.gewichte_liste(limit=1)[0]
+        with patch.object(daten, "_lesen", wraps=daten._lesen) as lesen:
+            daten.gewicht_aendern(alt.id, {"volk": "Sitzung"})
+            neu = daten.gewicht_anlegen(dict(volk="Sitzung", datum=alt.datum,
+                                             gewicht=42, einheit="kg"))
+            for start, nummer in enumerate([alt.id, neu]):
+                seite = daten.gewichte_liste("Sitzung", alt.datum.year, start, 1)
+                self.assertEqual([g.id for g in seite], [nummer])
+            self.assertNotIn(alt.id, [g.id for g in daten.gewichte_liste(alt.volk)])
+            for aufruf in lesen.call_args_list:
+                sql = aufruf.args[0].lower()
+                self.assertTrue(sql.startswith("select"))
+                self.assertNotIn("nextval", sql)
+        self.assertEqual(self.daten.gewicht_laden(alt.id), alt)
 
     def test_volk_anlegen_und_aendern(self) -> None:
         neu = self.daten.volk_anlegen({"volk": "Schreibtest", "erstellt": date(2026, 12, 4),
@@ -166,6 +231,15 @@ class SchreibTests(unittest.TestCase):
                              "WHERE id = %s", (neu,)),
                          [("Schreibtest", "blau", None, "2026")])
 
+    def test_zucht_ansichten_und_auswahllisten(self) -> None:
+        lokal = BeispielDatenquelle(bestand_lesen(TEST_DB))
+        for aktiv in (False, True):
+            self.assertCountEqual(self.daten.koenigin_liste(aktiv), lokal.koenigin_liste(aktiv))
+        self.assertEqual(self.daten.zuchtserien_liste(), lokal.zuchtserien_liste())
+        self.assertEqual(self.daten.seriennamen(), lokal.seriennamen())
+        self.assertEqual(self.daten.koenigin_status(), lokal.koenigin_status())
+        self.assertCountEqual(self.daten.paarungsarten(), lokal.paarungsarten())
+
     def test_zuchtserie_termine_kommen_aus_der_datenbank(self) -> None:
         neu = self.daten.zuchtserie_anlegen({"zuchtserie": "Schreibtest",
                                              "datum": date(2026, 5, 11),
@@ -180,6 +254,20 @@ class SchreibTests(unittest.TestCase):
                              "WHERE id = %s", (neu,)),
                          [("Carnica", 4, date(2026, 5, 16), date(2026, 5, 23))])
         self.assertEqual(self.daten.zuchtserie_laden(neu).schlupf, date(2026, 5, 23))
+
+    def test_ernte_jahre_und_auswahlwerte_wie_arbeitskopie(self) -> None:
+        lokal = BeispielDatenquelle(bestand_lesen(TEST_DB))
+        for tabelle, lesen, vergleich in [
+                ("ernte", self.daten.ernten_liste, lokal.ernten_liste),
+                ("schleuderung", self.daten.schleuderungen_liste, lokal.schleuderungen_liste),
+                ("abfuellung", self.daten.abfuellungen_liste, lokal.abfuellungen_liste)]:
+            jahre = lokal.jahre(tabelle)
+            self.assertEqual(self.daten.jahre(tabelle), jahre)
+            for jahr in [None, 0, *jahre]:
+                self.assertEqual(lesen(jahr), vergleich(jahr))
+        for auswahl in ("ernte_einheiten", "ernte_honigsorten", "schleuderung_staende",
+                        "schleuderung_honigsorten", "honigbehaelter", "abfuellung_honigsorten"):
+            self.assertEqual(getattr(self.daten, auswahl)(), getattr(lokal, auswahl)())
 
     def test_ernte_id_aus_sequenz(self) -> None:
         belegte_ids = {zeile[0] for zeile in sql("SELECT id FROM public.ernte")}
@@ -209,6 +297,9 @@ class SchreibTests(unittest.TestCase):
         self.assertEqual((geladen.datum, geladen.volk, geladen.gewicht, geladen.einheit),
                          (zeit, self.volk.volk, 33.25, "kg"))
         self.assertEqual(geladen, self.daten.gewicht_laden(neu))
+        rang = self.daten.gewicht_position(geladen, geladen.volk, zeit.year)
+        self.assertEqual(self.daten.gewichte_liste(geladen.volk, zeit.year, rang, 1),
+                         [geladen])
 
     def test_schleuderung_anlegen_aendern_und_neu_laden(self) -> None:
         vorher = {s.id for s in self.daten.schleuderungen_liste()}

@@ -1,31 +1,21 @@
-"""Datenzugriff der Oberfläche: Arbeitskopie im Arbeitsspeicher.
-
-``BeispielDatenquelle`` hält alle geladenen Daten (aus ``biene`` gelesen
-oder erfundene Beispieldaten) und prüft Eingaben. Für sich allein speichert
-sie nur in der Arbeitskopie (``--nur-lesen``, ``--beispieldaten``);
-Änderungen gehen dann beim Beenden verloren.
-
-Im Normalbetrieb wird ``DatenbankDatenquelle`` (``datenbank_schreiben.py``)
-verwendet: dieselben Methodennamen, aber jede Speicherung geht zuerst in die
-Datenbank. Die Kommentare „PostgreSQL:“ erklären das jeweilige Gegenstück.
-"""
-
-from __future__ import annotations
+"""Schnittstelle, gemeinsame Prüfungen und lokale Datenquelle."""
 
 import copy
 import logging
 from contextlib import contextmanager
-from dataclasses import fields
+from dataclasses import dataclass, fields
 from datetime import date, datetime
 from math import isfinite
+from typing import Protocol
 
 from . import beispieldaten
 from .biene_lesen import Datenbestand
 from .modelle import (ABFUELLUNG_FELDER, BEHANDLUNG, DURCHSICHT, ERNTE_FELDER,
                       FUETTERUNG, KOENIGIN_FELDER, VOLK_FELDER, ZUCHTSERIE_FELDER,
-                      SCHLEUDERUNG_FELDER, Abfuellung, Eintrag, Ernte, Koenigin,
+                      SCHLEUDERUNG_FELDER, Abfuellung, Bewertung, Eintrag, Ernte, Koenigin,
                       GEWICHT_FELDER, Gewicht, Schleuderung, Volk, Zuchtserie, felder_der_art)
-from .regeln import bewertung_pruefen, ist_aktiv, zuchtdatum_pruefen, zuchttermine
+from .regeln import (bewertung_pruefen, eintraege_der_belegung, ist_aktiv, letzte_bewertung,
+                     letzte_regulaere_durchsicht, zuchtdatum_pruefen, zuchttermine)
 
 KOENIGIN_STATUS = ["aktiv", "inaktiv"]
 
@@ -36,7 +26,212 @@ class SpeicherFehler(Exception):
     """Verständliche Meldung für die Oberfläche, wenn Speichern scheitert."""
 
 
-class BeispielDatenquelle:
+@dataclass
+class Volksstand:
+    volk: Volk
+    sanftmut: Bewertung | None
+    volksstaerke: Bewertung | None
+    durchsicht: date | None
+
+
+def volksstand(volk: Volk, eintraege: list[Eintrag]) -> Volksstand:
+    return Volksstand(volk, letzte_bewertung(eintraege, volk, "sanftmut"),
+                      letzte_bewertung(eintraege, volk, "volksstaerke"),
+                      letzte_regulaere_durchsicht(eintraege, volk))
+
+
+@dataclass
+class GewichtSeite:
+    namen: list[str]
+    jahre: list[int]
+    volk: str | None
+    jahr: int | None
+    start: int
+    zeilen: list[Gewicht]
+    weitere: bool
+
+
+SEITENGROESSE = 100
+
+
+class Datenquelle(Protocol):
+    beschreibung: str
+    hintergrund: bool
+
+    def schliessen(self) -> None: ...
+    def aktive_voelker(self) -> list[Volk]: ...
+    def uebersicht(self) -> list[Volksstand]: ...
+    def volk_laden(self, volk_id: int) -> Volk: ...
+    def volk_anlegen(self, werte: dict) -> int: ...
+    def volk_aendern(self, volk_id: int, werte: dict) -> None: ...
+    def eintraege(self, volk: Volk) -> list[Eintrag]: ...
+    def eintrag_laden(self, art: str, eintrag_id: int) -> Eintrag: ...
+    def eintrag_anlegen(self, art: str, werte: dict) -> int: ...
+    def eintrag_aendern(self, art: str, eintrag_id: int, werte: dict) -> None: ...
+    def volksnamen(self) -> list[str]: ...
+    def koeniginnen(self) -> list[str]: ...
+    def mengeneinheiten(self) -> list[str]: ...
+    def staende(self) -> list[str]: ...
+    def beutentypen(self) -> list[str]: ...
+    def raehmchenmasse(self) -> list[str]: ...
+    def behandlungsmittel(self) -> list[str]: ...
+    def anwendungsformen(self) -> list[str]: ...
+    def futtersorten(self) -> list[str]: ...
+    def koenigin_liste(self, nur_aktive: bool = False) -> list[Koenigin]: ...
+    def koenigin_laden(self, koenigin_id: int) -> Koenigin: ...
+    def koenigin_anlegen(self, werte: dict) -> int: ...
+    def koenigin_aendern(self, koenigin_id: int, werte: dict) -> None: ...
+    def zuchtserien_liste(self) -> list[Zuchtserie]: ...
+    def seriennamen(self) -> list[str]: ...
+    def zuchtserie_laden(self, serie_id: int) -> Zuchtserie: ...
+    def zuchtserie_anlegen(self, werte: dict) -> int: ...
+    def zuchtserie_aendern(self, serie_id: int, werte: dict) -> None: ...
+    def zuechter_kuerzel(self) -> list[str]: ...
+    def paarungsarten(self) -> list[str]: ...
+    def rassen(self) -> list[str]: ...
+    def zeichnungen(self) -> list[str]: ...
+    def koenigin_status(self) -> list[str]: ...
+    def gewichte_liste(self, volk: str | None = None, jahr: int | None = None,
+                       start: int = 0, limit: int = 100) -> list[Gewicht]: ...
+    def gewicht_namen(self) -> list[str]: ...
+    def gewicht_position(self, messung: Gewicht, volk: str | None, jahr: int | None) -> int: ...
+    def jahre(self, tabelle: str) -> list[int]: ...
+    def gewicht_laden(self, gewicht_id: int) -> Gewicht: ...
+    def gewicht_anlegen(self, werte: dict) -> int: ...
+    def gewicht_aendern(self, gewicht_id: int, werte: dict) -> None: ...
+    def ernten_liste(self, jahr: int | None = None) -> list[Ernte]: ...
+    def ernte_laden(self, ernte_id: int) -> Ernte: ...
+    def ernte_anlegen(self, werte: dict) -> int: ...
+    def ernte_aendern(self, ernte_id: int, werte: dict) -> None: ...
+    def schleuderungen_liste(self, jahr: int | None = None) -> list[Schleuderung]: ...
+    def schleuderung_laden(self, schleuderung_id: int) -> Schleuderung: ...
+    def schleuderung_anlegen(self, werte: dict) -> int: ...
+    def schleuderung_aendern(self, schleuderung_id: int, werte: dict) -> None: ...
+    def abfuellungen_liste(self, jahr: int | None = None) -> list[Abfuellung]: ...
+    def abfuellung_laden(self, abfuellung_id: int) -> Abfuellung: ...
+    def abfuellung_anlegen(self, werte: dict) -> int: ...
+    def abfuellung_aendern(self, abfuellung_id: int, werte: dict) -> None: ...
+    def ernte_honigsorten(self) -> list[str]: ...
+    def schleuderung_honigsorten(self) -> list[str]: ...
+    def schleuderung_staende(self) -> list[str]: ...
+    def abfuellung_honigsorten(self) -> list[str]: ...
+    def ernte_einheiten(self) -> list[str]: ...
+    def honigbehaelter(self) -> list[str]: ...
+
+
+OHNE_DATUM = 0
+
+
+def im_jahr(datum: date | None, jahr: int | None) -> bool:
+    return jahr is None or (datum.year if datum else OHNE_DATUM) == jahr
+
+
+def gewicht_seite(daten: Datenquelle, volk: str | None, jahr: int | None,
+                  start: int, auswahl: int | None, filter_laden: bool) -> GewichtSeite:
+    if auswahl is not None:
+        messung = daten.gewicht_laden(auswahl)
+        # Nur aktive Filter bei einer Verschiebung der Messung mitführen.
+        if volk:
+            volk = messung.volk
+        if jahr and messung.datum:
+            jahr = messung.datum.year
+        rang = daten.gewicht_position(messung, volk, jahr)
+        start = rang // SEITENGROESSE * SEITENGROESSE
+    zeilen = daten.gewichte_liste(volk, jahr, start, SEITENGROESSE + 1)
+    return GewichtSeite(daten.gewicht_namen() if filter_laden else [],
+                        daten.jahre("gewichte") if filter_laden else [], volk, jahr, start,
+                        zeilen[:SEITENGROESSE], len(zeilen) > SEITENGROESSE)
+
+
+class Eingabepruefung:
+    """Gemeinsame Regeln für lokale und persistente Änderungen."""
+
+    def _neues_volk_pruefen(self, werte: dict) -> None:
+        if not werte.get("volk"):
+            # Ohne Namen ließe sich das Volk keinem Platz zuordnen.
+            raise SpeicherFehler("Bitte einen Volksnamen auswählen.")
+        if not (werte.get("stand") or "").strip():
+            raise SpeicherFehler("Bitte einen Stand für das neue Volk auswählen.")
+        self._erstellt_pruefen(werte)
+
+    def _erstellt_pruefen(self, werte: dict) -> None:
+        # Datum ist Pflicht: Ohne Erstellungsdatum lässt sich die Belegung
+        # nicht von früheren Belegungen desselben Platzes trennen.
+        if werte.get("erstellt") is None:
+            raise SpeicherFehler("Bitte ein Erstellungsdatum angeben.")
+        aufgeloest = werte.get("aufgeloest")
+        if aufgeloest is not None and aufgeloest < werte["erstellt"]:
+            raise SpeicherFehler("Das Auflösungsdatum liegt vor dem Erstellungsdatum.")
+
+    def _werte_pruefen(self, art: str, werte: dict, neu: bool) -> None:
+        if art not in (DURCHSICHT, BEHANDLUNG, FUETTERUNG):
+            raise SpeicherFehler(f"Unbekannte Eintragsart: {art}")
+        # Beim Ändern zählen nur übergebene Felder; nicht übergebene bleiben erhalten.
+        if (neu or "datum" in werte) and werte.get("datum") is None:
+            # Vom Nutzer festgelegt: Datum ist Pflicht (Vorgabe: heutiger Tag).
+            # Ohne Datum ließe sich der Eintrag keiner Belegung zuordnen.
+            raise SpeicherFehler("Bitte ein Datum angeben.")
+        for feld in ("sanftmut", "volksstaerke"):
+            meldung = bewertung_pruefen(werte.get(feld))
+            if meldung:
+                raise SpeicherFehler(meldung)
+
+    @staticmethod
+    def _koenigin_felder(werte: dict) -> list[str]:
+        # Der Name steht in volk.koenigin („Zugeordnete Königin“). Eine
+        # Umbenennung würde diese Zuordnung stillschweigend lösen – deshalb
+        # ist der Name nach Anlage gesperrt (wie der Volksname); Umbenennen
+        # nur bewusst über Navicat.
+        return [f for f in KOENIGIN_FELDER if f != "koenigin" and f in werte]
+
+    def _koenigin_pruefen(self, werte: dict, neu: bool,
+                         vorhanden: Koenigin | None = None) -> None:
+        if neu and not werte.get("koenigin"):
+            # Ohne Namen ließe sich die Königin keinem Volk zuordnen.
+            raise SpeicherFehler("Bitte einen Namen für die Königin angeben.")
+        jahr = werte.get("jahr")
+        # Nur der tatsächlich gespeicherte Altwert darf unverändert bleiben;
+        # neue/geänderte Jahresangaben müssen weiterhin vierstellig sein.
+        if not neu and vorhanden is not None and jahr == vorhanden.jahr:
+            return
+        if jahr is not None and not (len(jahr) == 4 and jahr.isdigit()):
+            raise SpeicherFehler("Das Jahr bitte vierstellig angeben, z. B. 2026.")
+
+    def _zuchtserie_pruefen(self, werte: dict, serie: Zuchtserie | None = None) -> None:
+        if (serie is None or "zuchtserie" in werte) and not werte.get("zuchtserie"):
+            raise SpeicherFehler("Bitte eine Bezeichnung für die Zuchtserie angeben.")
+        # Auch eine reine Notizänderung löst die Terminberechnung erneut aus.
+        datum = werte.get("datum", serie.datum if serie is not None else None)
+        if datum is None:
+            raise SpeicherFehler("Bitte ein Datum angeben.")
+        meldung = zuchtdatum_pruefen(datum)
+        if meldung:
+            raise SpeicherFehler(meldung)
+
+    @staticmethod
+    def _gewicht_pruefen(werte: dict, neu: bool) -> None:
+        if (neu or "datum" in werte) and not isinstance(werte.get("datum"), datetime):
+            raise SpeicherFehler("Bitte Datum und Uhrzeit angeben.")
+        if (neu or "volk" in werte) and not werte.get("volk"):
+            raise SpeicherFehler("Bitte ein Volk auswählen.")
+        if neu or "gewicht" in werte:
+            wert = werte.get("gewicht")
+            if wert is None or not isfinite(wert) or wert < 0:
+                raise SpeicherFehler("Bitte ein Gewicht ab 0 angeben.")
+
+    @staticmethod
+    def _datum_pruefen(werte: dict, neu: bool) -> None:
+        # Wie bei den Einträgen: Datum ist Pflicht (Vorgabe heute).
+        if (neu or "datum" in werte) and werte.get("datum") is None:
+            raise SpeicherFehler("Bitte ein Datum angeben.")
+
+
+class BeispielDatenquelle(Eingabepruefung):
+    hintergrund = False
+
+    def schliessen(self) -> None:
+        """Lokale Daten haben keine offene Verbindung."""
+
     # Wird in der Statuszeile angezeigt, damit jederzeit erkennbar ist, dass
     # nicht mit der produktiven Datenbank "biene" gearbeitet wird.
     BESCHREIBUNG = ("Beispieldaten – keine Verbindung zur Datenbank „biene“. "
@@ -119,6 +314,9 @@ class BeispielDatenquelle:
     # ------------------------------------------------------------------
     # Völker
     # ------------------------------------------------------------------
+    def uebersicht(self) -> list[Volksstand]:
+        return [volksstand(v, self._eintraege) for v in self.aktive_voelker()]
+
     def aktive_voelker(self) -> list[Volk]:
         # PostgreSQL: SELECT ... FROM volk WHERE aufgeloest IS NULL ORDER BY volk
         aktive = [copy.copy(v) for v in self._voelker if ist_aktiv(v)]
@@ -130,14 +328,6 @@ class BeispielDatenquelle:
             if v.id == volk_id:
                 return copy.copy(v)
         raise SpeicherFehler(f"Volk mit id {volk_id} nicht gefunden.")
-
-    def _neues_volk_pruefen(self, werte: dict) -> None:
-        if not werte.get("volk"):
-            # Ohne Namen ließe sich das Volk keinem Platz zuordnen.
-            raise SpeicherFehler("Bitte einen Volksnamen auswählen.")
-        if not (werte.get("stand") or "").strip():
-            raise SpeicherFehler("Bitte einen Stand für das neue Volk auswählen.")
-        self._erstellt_pruefen(werte)
 
     def volk_anlegen(self, werte: dict) -> int:
         """Neues Volk speichern; die id kommt aus der Sequenz (volk_seq)."""
@@ -159,15 +349,6 @@ class BeispielDatenquelle:
                 if name in werte:
                     setattr(volk, name, werte[name])
 
-    def _erstellt_pruefen(self, werte: dict) -> None:
-        # Datum ist Pflicht: Ohne Erstellungsdatum lässt sich die Belegung
-        # nicht von früheren Belegungen desselben Platzes trennen.
-        if werte.get("erstellt") is None:
-            raise SpeicherFehler("Bitte ein Erstellungsdatum angeben.")
-        aufgeloest = werte.get("aufgeloest")
-        if aufgeloest is not None and aufgeloest < werte["erstellt"]:
-            raise SpeicherFehler("Das Auflösungsdatum liegt vor dem Erstellungsdatum.")
-
     def _volk_finden(self, volk_id: int) -> Volk:
         for v in self._voelker:
             if v.id == volk_id:
@@ -177,6 +358,9 @@ class BeispielDatenquelle:
     # ------------------------------------------------------------------
     # Einträge (Durchsicht, Behandlung, Fütterung)
     # ------------------------------------------------------------------
+    def eintraege(self, volk: Volk) -> list[Eintrag]:
+        return copy.deepcopy(eintraege_der_belegung(self._eintraege, volk))
+
     def eintraege_zum_namen(self, volksname: str) -> list[Eintrag]:
         """Alle Einträge zu einem Volksnamen – aller Belegungen.
 
@@ -229,19 +413,6 @@ class BeispielDatenquelle:
             if e.art == art and e.id == eintrag_id:
                 return e
         raise SpeicherFehler(f"Eintrag {art} mit id {eintrag_id} nicht gefunden.")
-
-    def _werte_pruefen(self, art: str, werte: dict, neu: bool) -> None:
-        if art not in (DURCHSICHT, BEHANDLUNG, FUETTERUNG):
-            raise SpeicherFehler(f"Unbekannte Eintragsart: {art}")
-        # Beim Ändern zählen nur übergebene Felder; nicht übergebene bleiben erhalten.
-        if (neu or "datum" in werte) and werte.get("datum") is None:
-            # Vom Nutzer festgelegt: Datum ist Pflicht (Vorgabe: heutiger Tag).
-            # Ohne Datum ließe sich der Eintrag keiner Belegung zuordnen.
-            raise SpeicherFehler("Bitte ein Datum angeben.")
-        for feld in ("sanftmut", "volksstaerke"):
-            meldung = bewertung_pruefen(werte.get(feld))
-            if meldung:
-                raise SpeicherFehler(meldung)
 
     # ------------------------------------------------------------------
     # Auswahllisten (keine freie Eingabe neuer Werte im Frontend)
@@ -327,27 +498,6 @@ class BeispielDatenquelle:
         for name in self._koenigin_felder(werte):
             setattr(koenigin, name, werte[name])
 
-    @staticmethod
-    def _koenigin_felder(werte: dict) -> list[str]:
-        # Der Name steht in volk.koenigin („Zugeordnete Königin“). Eine
-        # Umbenennung würde diese Zuordnung stillschweigend lösen – deshalb
-        # ist der Name nach Anlage gesperrt (wie der Volksname); Umbenennen
-        # nur bewusst über Navicat.
-        return [f for f in KOENIGIN_FELDER if f != "koenigin" and f in werte]
-
-    def _koenigin_pruefen(self, werte: dict, neu: bool,
-                         vorhanden: Koenigin | None = None) -> None:
-        if neu and not werte.get("koenigin"):
-            # Ohne Namen ließe sich die Königin keinem Volk zuordnen.
-            raise SpeicherFehler("Bitte einen Namen für die Königin angeben.")
-        jahr = werte.get("jahr")
-        # Nur der tatsächlich gespeicherte Altwert darf unverändert bleiben;
-        # neue/geänderte Jahresangaben müssen weiterhin vierstellig sein.
-        if not neu and vorhanden is not None and jahr == vorhanden.jahr:
-            return
-        if jahr is not None and not (len(jahr) == 4 and jahr.isdigit()):
-            raise SpeicherFehler("Das Jahr bitte vierstellig angeben, z. B. 2026.")
-
     def _koenigin_finden(self, koenigin_id: int) -> Koenigin:
         for k in self._koenigin_datensaetze:
             if k.id == koenigin_id:
@@ -357,6 +507,9 @@ class BeispielDatenquelle:
     # ------------------------------------------------------------------
     # Modul „Zucht“: Zuchtserien (Tabelle zuchtserie)
     # ------------------------------------------------------------------
+    def seriennamen(self) -> list[str]:
+        return sorted({s.zuchtserie for s in self._zuchtserien if s.zuchtserie})
+
     def zuchtserien_liste(self) -> list[Zuchtserie]:
         """Alle Zuchtserien, neueste zuerst (bei gleichem Datum höhere id zuerst)."""
         liste = [copy.copy(z) for z in self._zuchtserien]
@@ -395,17 +548,6 @@ class BeispielDatenquelle:
                 setattr(serie, name, werte[name])
         serie.verschulen, serie.schlupf = zuchttermine(serie.datum, serie.rasse)
 
-    def _zuchtserie_pruefen(self, werte: dict, serie: Zuchtserie | None = None) -> None:
-        if (serie is None or "zuchtserie" in werte) and not werte.get("zuchtserie"):
-            raise SpeicherFehler("Bitte eine Bezeichnung für die Zuchtserie angeben.")
-        # Auch eine reine Notizänderung löst die Terminberechnung erneut aus.
-        datum = werte.get("datum", serie.datum if serie is not None else None)
-        if datum is None:
-            raise SpeicherFehler("Bitte ein Datum angeben.")
-        meldung = zuchtdatum_pruefen(datum)
-        if meldung:
-            raise SpeicherFehler(meldung)
-
     def _zuchtserie_finden(self, serie_id: int) -> Zuchtserie:
         for z in self._zuchtserien:
             if z.id == serie_id:
@@ -438,22 +580,27 @@ class BeispielDatenquelle:
 
     # ------------------------------------------------------------------
     # Modul „Gewichte“
-    def gewichte_liste(self) -> list[Gewicht]:
-        return self._neueste_zuerst([copy.copy(g) for g in self._gewichte])
+    def gewicht_namen(self) -> list[str]:
+        return sorted({g.volk for g in self._gewichte if g.volk})
+
+    def jahre(self, tabelle: str) -> list[int]:
+        liste = {"gewichte": self._gewichte, "ernte": self._ernten,
+                 "schleuderung": self._schleuderungen, "abfuellung": self._abfuellungen}[tabelle]
+        return sorted({d.datum.year for d in liste if d.datum}, reverse=True)
+
+    def gewicht_position(self, messung: Gewicht, volk: str | None, jahr: int | None) -> int:
+        return sum(1 for g in self._gewichte if (not volk or g.volk == volk)
+                   and g.datum and (not jahr or g.datum.year == jahr)
+                   and (g.datum, g.id) > (messung.datum, messung.id))
+
+    def gewichte_liste(self, volk: str | None = None, jahr: int | None = None,
+                       start: int = 0, limit: int = 100) -> list[Gewicht]:
+        passend = [g for g in self._gewichte if (not volk or g.volk == volk)
+                   and (jahr is None or g.datum and g.datum.year == jahr)]
+        return [copy.copy(g) for g in self._neueste_zuerst(passend)[start:start + limit]]
 
     def gewicht_laden(self, gewicht_id: int) -> Gewicht:
         return copy.copy(self._finden(self._gewichte, gewicht_id, "Gewicht"))
-
-    @staticmethod
-    def _gewicht_pruefen(werte: dict, neu: bool) -> None:
-        if (neu or "datum" in werte) and not isinstance(werte.get("datum"), datetime):
-            raise SpeicherFehler("Bitte Datum und Uhrzeit angeben.")
-        if (neu or "volk" in werte) and not werte.get("volk"):
-            raise SpeicherFehler("Bitte ein Volk auswählen.")
-        if neu or "gewicht" in werte:
-            wert = werte.get("gewicht")
-            if wert is None or not isfinite(wert) or wert < 0:
-                raise SpeicherFehler("Bitte ein Gewicht ab 0 angeben.")
 
     def gewicht_anlegen(self, werte: dict) -> int:
         self._gewicht_pruefen(werte, neu=True)
@@ -476,8 +623,8 @@ class BeispielDatenquelle:
         return sorted(liste, key=lambda d: (d.datum is not None, d.datum or date.min,
                                             d.id or 0), reverse=True)
 
-    def ernten_liste(self) -> list[Ernte]:
-        return self._neueste_zuerst([copy.copy(e) for e in self._ernten])
+    def ernten_liste(self, jahr: int | None = None) -> list[Ernte]:
+        return self._neueste_zuerst([copy.copy(e) for e in self._ernten if im_jahr(e.datum, jahr)])
 
     def ernte_laden(self, ernte_id: int) -> Ernte:
         return copy.copy(self._finden(self._ernten, ernte_id, "Ernte"))
@@ -497,8 +644,9 @@ class BeispielDatenquelle:
             if name in werte:
                 setattr(ernte, name, werte[name])
 
-    def schleuderungen_liste(self) -> list[Schleuderung]:
-        return self._neueste_zuerst([copy.copy(s) for s in self._schleuderungen])
+    def schleuderungen_liste(self, jahr: int | None = None) -> list[Schleuderung]:
+        return self._neueste_zuerst([copy.copy(s) for s in self._schleuderungen
+                                     if im_jahr(s.datum, jahr)])
 
     def schleuderung_laden(self, schleuderung_id: int) -> Schleuderung:
         return copy.copy(self._finden(self._schleuderungen, schleuderung_id, "Schleuderung"))
@@ -517,8 +665,9 @@ class BeispielDatenquelle:
             if name in werte:
                 setattr(schleuderung, name, werte[name])
 
-    def abfuellungen_liste(self) -> list[Abfuellung]:
-        return self._neueste_zuerst([copy.copy(a) for a in self._abfuellungen])
+    def abfuellungen_liste(self, jahr: int | None = None) -> list[Abfuellung]:
+        return self._neueste_zuerst([copy.copy(a) for a in self._abfuellungen
+                                     if im_jahr(a.datum, jahr)])
 
     def abfuellung_laden(self, abfuellung_id: int) -> Abfuellung:
         return copy.copy(self._finden(self._abfuellungen, abfuellung_id, "Abfüllung"))
@@ -538,12 +687,6 @@ class BeispielDatenquelle:
         for name in ABFUELLUNG_FELDER:
             if name in werte:
                 setattr(abfuellung, name, werte[name])
-
-    @staticmethod
-    def _datum_pruefen(werte: dict, neu: bool) -> None:
-        # Wie bei den Einträgen: Datum ist Pflicht (Vorgabe heute).
-        if (neu or "datum" in werte) and werte.get("datum") is None:
-            raise SpeicherFehler("Bitte ein Datum angeben.")
 
     @staticmethod
     def _finden(liste: list, datensatz_id: int, name: str):

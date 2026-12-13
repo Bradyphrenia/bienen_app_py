@@ -19,7 +19,7 @@ from PySide6.QtWidgets import (QDialog, QDialogButtonBox, QFormLayout, QHBoxLayo
                                QLabel, QMessageBox, QPushButton, QVBoxLayout,
                                QWidget)
 
-from ..datenzugriff import BeispielDatenquelle, SpeicherFehler
+from ..datenzugriff import Datenquelle, SpeicherFehler
 from ..modelle import ZUCHTSERIE_FELDER, Zuchtplan, Zuchtserie
 from ..regeln import serienvorschlag, zuchtplan
 from .eingabefelder import (EingabeFehler, AuswahlFeld, DatumFeld, GanzzahlFeld,
@@ -69,7 +69,7 @@ class Zuchtnotiz(MemoFeld):
 
 
 class ZuchtserieMaske(QDialog):
-    def __init__(self, daten: BeispielDatenquelle, serie: Zuchtserie | None = None,
+    def __init__(self, daten: Datenquelle, serie: Zuchtserie | None = None,
                  parent: QWidget | None = None) -> None:
         super().__init__(parent)
         self.daten = daten
@@ -125,8 +125,7 @@ class ZuchtserieMaske(QDialog):
             for name in ZUCHTSERIE_FELDER:
                 self.felder[name].setze_wert(getattr(serie, name))
         else:
-            self._seriennamen = [s.zuchtserie for s in daten.zuchtserien_liste()
-                                 if s.zuchtserie]
+            self._seriennamen = daten.seriennamen()
             feld = self.felder["zuchtserie"]
             feld.setPlaceholderText(f"z. B. {serienvorschlag('', self._seriennamen)} "
                                     "oder Name für automatische Nummer")
@@ -203,7 +202,7 @@ class ZuchtserieMaske(QDialog):
             self._termine_anzeigen()
             werte = self._werte_sammeln()
             if self.serie is None:
-                self.daten.zuchtserie_anlegen(werte)
+                self.neue_id = self.daten.zuchtserie_anlegen(werte)
             else:
                 self.daten.zuchtserie_aendern(self.serie.id, werte)
         except (SpeicherFehler, EingabeFehler) as fehler:

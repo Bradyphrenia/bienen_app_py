@@ -167,7 +167,7 @@ das Öffnen einer Maske oder das Speichern anderer Angaben.
 | Futter | vorhandene Werte aus `fuetterung.futter` | Auswahl; neue Werte über Navicat |
 | Krankheit | — (keine feste Liste vereinbart) | Freitext, höchstens 30 Zeichen |
 
-Für diese abgestimmten Auswahllisten keine freie Eingabe neuer Werte im Frontend. Ziel sind einheitliche Schreibweisen und weniger Eingabefehler. Alle Auswahllisten werden beim Start der App geladen; nach Änderungen in Navicat die App neu starten. Eine leere Auswahl bedeutet „nicht angegeben“ (`NULL`). Ein gespeicherter Wert, der nicht in der Liste steht, wird angezeigt und beim Speichern unverändert erhalten. Eine feste Auswahlliste für Krankheit wurde noch nicht ausdrücklich vereinbart.
+Für diese abgestimmten Auswahllisten keine freie Eingabe neuer Werte im Frontend. Ziel sind einheitliche Schreibweisen und weniger Eingabefehler. Auswahllisten werden erst bei Bedarf geladen; nach Änderungen in Navicat die App neu starten. Eine leere Auswahl bedeutet „nicht angegeben“ (`NULL`). Ein gespeicherter Wert, der nicht in der Liste steht, wird angezeigt und beim Speichern unverändert erhalten. Eine feste Auswahlliste für Krankheit wurde noch nicht ausdrücklich vereinbart.
 
 ## 7. Geprüfte Felder und Datenbankregeln
 
@@ -325,7 +325,7 @@ Stand: 4. Dezember 2026. Ergänzt nach Umsetzung der ersten Version; die Anforde
 
 ### Datenbankzugriff
 
-- Beim Start werden Völker, Durchsichten, Behandlungen, Fütterungen und die Auswahllisten aus `biene` auf `localhost:5432` in einer Nur-Lese-Sitzung geladen (`default_transaction_read_only=on`).
+- Beim Start prüft die App die Verbindung (Standard `biene` auf `localhost:5432`). Die Modulauswahl benötigt keine Fachdaten.
 - Gespeichert wird getrennt davon, je Speicherung in einer eigenen Transaktion (siehe „Speichern in die Datenbank `biene`“). Die Statuszeile zeigt dauerhaft, mit welcher Datenbank gearbeitet wird und ob Speichern dorthin schreibt. Schreibende automatische Tests laufen weiterhin nie gegen `biene`.
 - Im Schreib- und Nur-Lese-Modus stammt der angezeigte Name aus der beim Laden geöffneten Verbindung (`verbindung.info.dbname`).
 - Zugangsdaten werden wie bei psql aus `~/.pgpass` gelesen und stehen nicht im Code. Eine andere Datenbank lässt sich über die Umgebungsvariable `BIENEN_DB` wählen; `--beispieldaten` startet mit erfundenen Beispieldaten.
@@ -377,7 +377,7 @@ Stand: 4. Dezember 2026. Ergänzt nach Umsetzung der ersten Version; die Anforde
 
 - Vor manuellen Änderungen in Navicat die Bienen-App vollständig beenden.
 - Änderungen an Daten oder Auswahlwerten in Navicat durchführen und abschließen.
-- Danach die Bienen-App neu starten. Daten und Auswahllisten werden beim Start neu geladen.
+- Danach die Bienen-App neu starten. Daten und Auswahllisten werden bei Bedarf neu geladen.
 - App und Navicat werden nicht gleichzeitig zum Bearbeiten verwendet. Eine zusätzliche Konfliktprüfung oder eine Funktion „Daten neu laden“ ist für diesen vereinbarten Ablauf vorerst nicht erforderlich.
 
 ### Schutz der automatischen Schreibtests
@@ -540,3 +540,15 @@ Vierte Schaltfläche und Menü „Module“ (Strg/⌘+4). Die Liste zeigt die ne
 | gewicht | real | Pflicht, ab 0, Dezimalkomma |
 | einheit | varchar(30) | Freitext, bei Neuanlage `kg` |
 
+## 17. Datenzugriff bei Bedarf · 13. Dezember 2026
+
+`main.py` öffnet einen Pool mit einer bis vier Verbindungen und liest den Namen aus der offenen Verbindung. Beim Beenden schließt die App den Pool. Die Oberfläche verwendet das Protokoll `Datenquelle` mit Dataclasses und Listen. `DatenbankLeser` fragt `public` gezielt ab; `DatenbankDatenquelle` ergänzt Transaktionen. Der frühere Vollabruf ist ausschließlich Referenz für Tests.
+
+Die Modulkonstruktoren erstellen nur Widgets. Listenabfragen laufen in Qt-Workern. Die Oberfläche übernimmt das Ergebnis im GUI-Thread nur, wenn die Anfragenummer noch aktuell ist. Formulare lesen den einzelnen Datensatz anhand seiner ID, bei Einträgen zusätzlich anhand der Art. Nach dem Commit liest die betroffene Ansicht neu, einschließlich der vom Trigger berechneten Zuchttermine. Bei Fehlern bleiben die Eingaben erhalten.
+
+- Gewichte: Volk und Kalenderjahr, `datum DESC NULLS LAST, id DESC`, 100 Zeilen plus eine zur Prüfung der Folgeseite. Nach einer Korrektur bestimmt der Rang der Messung die Seite.
+- Völker: eine Abfrage für aktive Belegungen, eine für bis zu drei Quellen pro Volk. `ONLY` trennt die Tabellen. Nur reguläre Durchsichten zählen für das letzte Durchsichtsdatum. Beide Bewertungen berücksichtigen unabhängig alle drei Arten. Die Eintragslisten filtern beide Grenztage einschließlich.
+- Zucht und Honigverarbeitung: nur den gewählten Unterreiter abfragen. Die Königinnenansicht berücksichtigt den Aktivfilter. Ernte, Schleuderung und Abfüllung filtern separat nach Jahr oder fehlendem Datum.
+- `Sitzung` verwendet `default_transaction_read_only=on`. Geänderte Zeilen ersetzen ihre Originale nach Tabelle und ID. Neue Zeilen erhalten negative lokale IDs ohne `nextval`. Bei Gewichten erweitert sich das Abfragefenster um höchstens die Zahl der lokalen Änderungen. `BeispielDatenquelle` arbeitet ohne Verbindung.
+
+Siehe [Datenzugriff.md](Datenzugriff.md) und [todo.md](todo.md).

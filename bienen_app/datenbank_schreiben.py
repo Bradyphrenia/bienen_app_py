@@ -11,30 +11,28 @@ Nur lesen: ``main.py --nur-lesen``. Andere Datenbank (z. B. Testkopie):
 Speichern und Korrigieren: Jede Speicherung ist eine eigene Transaktion.
 Die Tabelle ergibt sich aus der Eintragsart, der Datensatz aus der id.
 Trifft ein UPDATE nicht genau einen Datensatz, wird zurückgerollt.
-Erst nach erfolgreichem COMMIT wird die Arbeitskopie im Speicher angepasst.
+Nach dem Commit lesen die Ansichten den aktuellen Stand erneut.
 """
 
 from __future__ import annotations
 
 import logging
 
-from .biene_lesen import Datenbestand
-from .datenzugriff import BeispielDatenquelle, SpeicherFehler
+from psycopg_pool import ConnectionPool
+
+from .datenzugriff import Eingabepruefung, SpeicherFehler
+from .datenbank_lesen import DatenbankLeser
 from .modelle import (ABFUELLUNG_FELDER, ERNTE_FELDER, KOENIGIN_FELDER, VOLK_FELDER,
-                      ZUCHTSERIE_BERECHNET, ZUCHTSERIE_FELDER, Abfuellung, Eintrag,
-                      SCHLEUDERUNG_FELDER, Ernte, Koenigin, Schleuderung, Volk,
-                      GEWICHT_FELDER, Gewicht, Zuchtserie, felder_der_art)
+                      ZUCHTSERIE_BERECHNET, ZUCHTSERIE_FELDER, SCHLEUDERUNG_FELDER,
+                      GEWICHT_FELDER, felder_der_art)
 
 log = logging.getLogger(__name__)
 
 
-class DatenbankDatenquelle(BeispielDatenquelle):
-    """Wie die Arbeitskopie, aber jede Speicherung geht zuerst in die Datenbank."""
-
-    def __init__(self, bestand: Datenbestand, angaben: str) -> None:
-        super().__init__(bestand)
-        self._angaben = angaben
-        self._datenbankname = bestand.datenbankname
+class DatenbankDatenquelle(DatenbankLeser, Eingabepruefung):
+    def __init__(self, pool: ConnectionPool, name: str) -> None:
+        super().__init__(pool)
+        self._datenbankname = name
         self.beschreibung = (f"Datenbank „{self._datenbankname}“ – Speichern schreibt in die "
                              "Datenbank. Löschen nur über Navicat.")
 
@@ -44,12 +42,12 @@ class DatenbankDatenquelle(BeispielDatenquelle):
 
         Für UPDATE (Anlegen siehe ``_einfuegen``). Mit ``RETURNING`` wird die
         zurückgegebene Zeile geliefert, sonst None. Bei jedem Fehler
-        rollt psycopg die Transaktion zurück; die Arbeitskopie bleibt unverändert.
+        rollt psycopg die Transaktion zurück.
         """
         import psycopg
 
         try:
-            with psycopg.connect(self._angaben) as verbindung:
+            with self.verbindung() as verbindung:
                 with verbindung.transaction():
                     cur = verbindung.execute(sql, parameter)
                     if cur.rowcount != 1:
@@ -88,7 +86,8 @@ class DatenbankDatenquelle(BeispielDatenquelle):
     # ist; Sequenz-Einstellungen und Schema werden nicht verändert.
     def _freie_id(self, verbindung, sequenz: str, tabelle: str) -> int:
         for _ in range(10_000):
-            neue_id = verbindung.execute(f"SELECT nextval('public.{sequenz}')").fetchone()[0]
+            neue_id = verbindung.execute("SELECT nextval(%s::regclass)",
+                                         [f"public.{sequenz}"]).fetchone()[0]
             # Ohne ONLY: durchsicht schließt behandlung und fuetterung ein.
             belegt = verbindung.execute(f"SELECT 1 FROM public.{tabelle} WHERE id = %s",
                                         [neue_id]).fetchone()
@@ -98,7 +97,7 @@ class DatenbankDatenquelle(BeispielDatenquelle):
 
     def _einfuegen(self, tabelle: str, felder: list[str], werte: dict,
                    sequenz: str, familie: str,
-                   rueckgabe: list[str] = ()) -> tuple:
+                   rueckgabe: list[str] | tuple[str, ...] = ()) -> tuple:
         """INSERT mit geprüft freier id in einer Transaktion.
 
         Liefert ``(id, *rueckgabe)``: die neue id und die Spalten aus
@@ -111,11 +110,14 @@ class DatenbankDatenquelle(BeispielDatenquelle):
                f"VALUES (%s, {', '.join(['%s'] * len(felder))}) "
                f"RETURNING {', '.join(['id', *rueckgabe])}")
         try:
-            with psycopg.connect(self._angaben) as verbindung:
+            with self.verbindung() as verbindung:
                 with verbindung.transaction():
                     neue_id = self._freie_id(verbindung, sequenz, familie)
-                    return verbindung.execute(
+                    zeile = verbindung.execute(
                         sql, [neue_id] + [werte.get(f) for f in felder]).fetchone()
+                    if zeile is None:
+                        raise SpeicherFehler("Die Datenbank hat keinen Datensatz angelegt.")
+                    return zeile
         except psycopg.Error as fehler:
             log.error("Anlegen in %s fehlgeschlagen: %s – %s", tabelle,
                       type(fehler).__name__, getattr(fehler.diag, "message_primary", ""))
@@ -134,8 +136,6 @@ class DatenbankDatenquelle(BeispielDatenquelle):
         self._werte_pruefen(art, werte, neu=True)
         felder = felder_der_art(art)
         neue_id = self._einfuegen(art, felder, werte, "durchsicht_seq", "durchsicht")[0]
-        self._eintraege.append(Eintrag(art=art, id=neue_id,
-                                       werte={f: werte.get(f) for f in felder}))
         return neue_id
 
     def eintrag_aendern(self, art: str, eintrag_id: int, werte: dict) -> None:
@@ -145,15 +145,12 @@ class DatenbankDatenquelle(BeispielDatenquelle):
         derselben id gibt. Nur übergebene Felder werden geändert.
         """
         self._werte_pruefen(art, werte, neu=False)
-        eintrag = self._eintrag_finden(art, eintrag_id)
         felder = [f for f in felder_der_art(art) if f in werte]
         if not felder:
             return
         sql = (f"UPDATE ONLY public.{art} SET {', '.join(f + ' = %s' for f in felder)} "
                "WHERE id = %s")
         self._schreiben(sql, [werte[f] for f in felder] + [eintrag_id])
-        for f in felder:
-            eintrag.werte[f] = werte[f]
 
     # ------------------------------------------------------------------
     # Völker
@@ -161,12 +158,10 @@ class DatenbankDatenquelle(BeispielDatenquelle):
     def volk_anlegen(self, werte: dict) -> int:
         self._neues_volk_pruefen(werte)
         neue_id = self._einfuegen("volk", VOLK_FELDER, werte, "volk_seq", "volk")[0]
-        self._voelker.append(Volk(id=neue_id, **{f: werte.get(f) for f in VOLK_FELDER}))
         return neue_id
 
     def volk_aendern(self, volk_id: int, werte: dict) -> None:
         self._erstellt_pruefen(werte)
-        volk = self._volk_finden(volk_id)
         # Der Volksname ist nach Anlage nicht umbenennbar.
         felder = [f for f in VOLK_FELDER if f != "volk" and f in werte]
         if not felder:
@@ -174,8 +169,6 @@ class DatenbankDatenquelle(BeispielDatenquelle):
         sql = (f"UPDATE ONLY public.volk SET {', '.join(f + ' = %s' for f in felder)} "
                "WHERE id = %s")
         self._schreiben(sql, [werte[f] for f in felder] + [volk_id])
-        for f in felder:
-            setattr(volk, f, werte[f])
 
     # ------------------------------------------------------------------
     # Modul „Zucht“
@@ -187,12 +180,10 @@ class DatenbankDatenquelle(BeispielDatenquelle):
         self._koenigin_pruefen(werte, neu=True)
         neue_id = self._einfuegen("koenigin", KOENIGIN_FELDER, werte,
                                   "koenigin_seq", "koenigin")[0]
-        self._koenigin_datensaetze.append(
-            Koenigin(id=neue_id, **{f: werte.get(f) for f in KOENIGIN_FELDER}))
         return neue_id
 
     def koenigin_aendern(self, koenigin_id: int, werte: dict) -> None:
-        koenigin = self._koenigin_finden(koenigin_id)
+        koenigin = self.koenigin_laden(koenigin_id)
         self._koenigin_pruefen(werte, neu=False, vorhanden=koenigin)
         felder = self._koenigin_felder(werte)  # ohne Namen: nach Anlage gesperrt
         if not felder:
@@ -200,8 +191,6 @@ class DatenbankDatenquelle(BeispielDatenquelle):
         sql = (f"UPDATE ONLY public.koenigin SET {', '.join(f + ' = %s' for f in felder)} "
                "WHERE id = %s")
         self._schreiben(sql, [werte[f] for f in felder] + [koenigin_id])
-        for f in felder:
-            setattr(koenigin, f, werte[f])
 
     def zuchtserie_anlegen(self, werte: dict) -> int:
         """INSERT; Verschulen und Schlupf übernimmt die App aus der Datenbank.
@@ -211,12 +200,9 @@ class DatenbankDatenquelle(BeispielDatenquelle):
         damit die Anzeige genau dem gespeicherten Stand entspricht.
         """
         self._zuchtserie_pruefen(werte)
-        neue_id, *termine = self._einfuegen(
+        neue_id, *_ = self._einfuegen(
             "zuchtserie", ZUCHTSERIE_FELDER, werte, "zuchtserie_seq", "zuchtserie",
             rueckgabe=ZUCHTSERIE_BERECHNET)
-        serie = Zuchtserie(id=neue_id, **{f: werte.get(f) for f in ZUCHTSERIE_FELDER},
-                           **dict(zip(ZUCHTSERIE_BERECHNET, termine)))
-        self._zuchtserien.append(serie)
         return neue_id
 
     def zuchtserie_aendern(self, serie_id: int, werte: dict) -> None:
@@ -226,44 +212,36 @@ class DatenbankDatenquelle(BeispielDatenquelle):
         ersetzt die Datenbank die gespeicherten Termine durch berechnete.
         Die Maske weist vorher darauf hin.
         """
-        serie = self._zuchtserie_finden(serie_id)
+        serie = self.zuchtserie_laden(serie_id)
         self._zuchtserie_pruefen(werte, serie)
         felder = [f for f in ZUCHTSERIE_FELDER if f in werte]
         if not felder:
             return
         sql = (f"UPDATE ONLY public.zuchtserie SET {', '.join(f + ' = %s' for f in felder)} "
                f"WHERE id = %s RETURNING {', '.join(ZUCHTSERIE_BERECHNET)}")
-        termine = self._schreiben(sql, [werte[f] for f in felder] + [serie_id])
-        for f in felder:
-            setattr(serie, f, werte[f])
-        for f, wert in zip(ZUCHTSERIE_BERECHNET, termine):
-            setattr(serie, f, wert)
+        self._schreiben(sql, [werte[f] for f in felder] + [serie_id])
 
     # ------------------------------------------------------------------
     # Module „Gewichte“ und „Ernte, Schleudern & Abfüllen“
     # ------------------------------------------------------------------
-    def _aendern(self, tabelle: str, felder: list[str], datensatz, werte: dict) -> None:
-        """UPDATE ONLY <tabelle> mit den übergebenen Feldern, danach Arbeitskopie."""
+    def _aendern(self, tabelle: str, felder: list[str], datensatz_id: int, werte: dict) -> None:
+        """UPDATE ONLY <tabelle> mit den übergebenen Feldern."""
         felder = [f for f in felder if f in werte]
         if not felder:
             return
         sql = (f"UPDATE ONLY public.{tabelle} SET {', '.join(f + ' = %s' for f in felder)} "
                "WHERE id = %s")
-        self._schreiben(sql, [werte[f] for f in felder] + [datensatz.id])
-        for f in felder:
-            setattr(datensatz, f, werte[f])
+        self._schreiben(sql, [werte[f] for f in felder] + [datensatz_id])
 
     def gewicht_anlegen(self, werte: dict) -> int:
         self._gewicht_pruefen(werte, neu=True)
         zeile = self._einfuegen("gewichte", GEWICHT_FELDER, werte, "gewichte_seq",
                                 "gewichte", GEWICHT_FELDER)
-        self._gewichte.append(Gewicht(*zeile))
         return zeile[0]
 
     def gewicht_aendern(self, gewicht_id: int, werte: dict) -> None:
         self._gewicht_pruefen(werte, neu=False)
-        messung = self._finden(self._gewichte, gewicht_id, "Gewicht")
-        self._aendern("gewichte", GEWICHT_FELDER, messung, werte)
+        self._aendern("gewichte", GEWICHT_FELDER, gewicht_id, werte)
 
     def ernte_anlegen(self, werte: dict) -> int:
         """id aus ernte_seq – am 12. Dezember 2026 auf Wunsch des Nutzers angelegt.
@@ -274,37 +252,29 @@ class DatenbankDatenquelle(BeispielDatenquelle):
         """
         self._datum_pruefen(werte, neu=True)
         neue_id = self._einfuegen("ernte", ERNTE_FELDER, werte, "ernte_seq", "ernte")[0]
-        self._ernten.append(Ernte(id=neue_id, **{f: werte.get(f) for f in ERNTE_FELDER}))
         return neue_id
 
     def ernte_aendern(self, ernte_id: int, werte: dict) -> None:
         self._datum_pruefen(werte, neu=False)
-        self._aendern("ernte", ERNTE_FELDER, self._finden(self._ernten, ernte_id, "Ernte"),
-                      werte)
+        self._aendern("ernte", ERNTE_FELDER, ernte_id, werte)
 
     def schleuderung_anlegen(self, werte: dict) -> int:
         self._datum_pruefen(werte, neu=True)
         neue_id = self._einfuegen("schleuderung", SCHLEUDERUNG_FELDER, werte,
                                   "schleuderung_seq", "schleuderung")[0]
-        self._schleuderungen.append(Schleuderung(
-            id=neue_id, **{f: werte.get(f) for f in SCHLEUDERUNG_FELDER}))
         return neue_id
 
     def schleuderung_aendern(self, schleuderung_id: int, werte: dict) -> None:
         self._datum_pruefen(werte, neu=False)
-        schleuderung = self._finden(self._schleuderungen, schleuderung_id, "Schleuderung")
-        self._aendern("schleuderung", SCHLEUDERUNG_FELDER, schleuderung, werte)
+        self._aendern("schleuderung", SCHLEUDERUNG_FELDER, schleuderung_id, werte)
 
     def abfuellung_anlegen(self, werte: dict) -> int:
         # abfuellung_seq (1) liegt weit hinter der größten id (25; 12. Dezember 2026).
         self._datum_pruefen(werte, neu=True)
         neue_id = self._einfuegen("abfuellung", ABFUELLUNG_FELDER, werte,
                                   "abfuellung_seq", "abfuellung")[0]
-        self._abfuellungen.append(
-            Abfuellung(id=neue_id, **{f: werte.get(f) for f in ABFUELLUNG_FELDER}))
         return neue_id
 
     def abfuellung_aendern(self, abfuellung_id: int, werte: dict) -> None:
         self._datum_pruefen(werte, neu=False)
-        self._aendern("abfuellung", ABFUELLUNG_FELDER,
-                      self._finden(self._abfuellungen, abfuellung_id, "Abfüllung"), werte)
+        self._aendern("abfuellung", ABFUELLUNG_FELDER, abfuellung_id, werte)

@@ -12,7 +12,8 @@ from PySide6.QtGui import QFont
 from PySide6.QtWidgets import (QCheckBox, QDialog, QHBoxLayout, QLabel, QPushButton,
                                QTabWidget, QVBoxLayout, QWidget)
 
-from ..datenzugriff import BeispielDatenquelle
+from ..datenzugriff import Datenquelle
+from .laden import Laden, dialog_laden
 from .eingabefelder import datum_text
 from .koenigin_maske import KoeniginMaske
 from .listenhilfen import (ausgewaehlte_id, tabelle_anlegen, zeile_auswaehlen,
@@ -23,9 +24,10 @@ class ZuchtserienSeite(QWidget):
     SPALTEN = ["Serie", "Datum", "Rasse", "Zuchtstoff", "Pflegevolk",
                "Zellen", "Verschulen", "Schlupf"]
 
-    def __init__(self, daten: BeispielDatenquelle) -> None:
+    def __init__(self, daten: Datenquelle) -> None:
         super().__init__()
         self.daten = daten
+        self.laden = Laden(self, daten.hintergrund)
         layout = QVBoxLayout(self)
         kopf = QHBoxLayout()
         self.anzahl = QLabel("")
@@ -46,17 +48,20 @@ class ZuchtserienSeite(QWidget):
 
         leiste = QHBoxLayout()
         self.bearbeiten_knopf = QPushButton("Zuchtserie bearbeiten …")
+        self.bearbeiten_knopf.setEnabled(False)
         self.bearbeiten_knopf.setMinimumHeight(36)
         self.bearbeiten_knopf.clicked.connect(self.bearbeiten)
         leiste.addWidget(self.bearbeiten_knopf)
         leiste.addStretch(1)
         layout.addLayout(leiste)
-        self.aktualisieren()
 
     def aktualisieren(self, serie_id: int | None = None) -> None:
         if serie_id is None:
             serie_id = ausgewaehlte_id(self.tabelle)
-        serien = self.daten.zuchtserien_liste()
+        self.laden.starten(self.daten.zuchtserien_liste,
+                           lambda liste: self._anzeigen(liste, serie_id))
+
+    def _anzeigen(self, serien: list, serie_id: int | None) -> None:
         self.tabelle.setRowCount(len(serien))
         for zeile, s in enumerate(serien):
             zahlen = " / ".join(zellentext(z) for z in (s.angesetzt, s.gepflegt, s.geschluepft))
@@ -71,10 +76,14 @@ class ZuchtserienSeite(QWidget):
     def _auswahl_geaendert(self) -> None:
         self.bearbeiten_knopf.setEnabled(ausgewaehlte_id(self.tabelle) is not None)
 
+    @dialog_laden
     def neu(self) -> None:
-        if ZuchtserieMaske(self.daten, None, self).exec() == QDialog.Accepted:
-            self.aktualisieren()
+        maske = ZuchtserieMaske(self.daten, None, self)
+        if maske.exec() == QDialog.Accepted:
+            # Erst nach dem Commit liefert die Liste die tatsächlichen Triggertermine.
+            self.aktualisieren(maske.neue_id)
 
+    @dialog_laden
     def bearbeiten(self) -> None:
         serie_id = ausgewaehlte_id(self.tabelle)
         if serie_id is None:
@@ -90,9 +99,10 @@ class KoeniginnenSeite(QWidget):
     SPALTEN = ["Königin", "Jahr", "Rasse", "Zeichnung", "Volk", "Paarung",
                "Züchter", "Status"]
 
-    def __init__(self, daten: BeispielDatenquelle) -> None:
+    def __init__(self, daten: Datenquelle) -> None:
         super().__init__()
         self.daten = daten
+        self.laden = Laden(self, daten.hintergrund)
         layout = QVBoxLayout(self)
         kopf = QHBoxLayout()
         self.nur_aktive = QCheckBox("Nur aktive Königinnen")
@@ -116,19 +126,24 @@ class KoeniginnenSeite(QWidget):
 
         leiste = QHBoxLayout()
         self.bearbeiten_knopf = QPushButton("Königin bearbeiten …")
+        self.bearbeiten_knopf.setEnabled(False)
         self.bearbeiten_knopf.setMinimumHeight(36)
         self.bearbeiten_knopf.clicked.connect(self.bearbeiten)
         leiste.addWidget(self.bearbeiten_knopf)
         leiste.addStretch(1)
         layout.addLayout(leiste)
-        self.aktualisieren()
 
     def aktualisieren(self, koenigin_id: int | None = None) -> None:
         if koenigin_id is None:
             koenigin_id = ausgewaehlte_id(self.tabelle)
+        aktiv = self.nur_aktive.isChecked()
+        daten = self.daten
+        self.laden.starten(lambda: daten.koenigin_liste(aktiv),
+                           lambda liste: self._anzeigen(liste, koenigin_id))
+
+    def _anzeigen(self, koeniginnen: list, koenigin_id: int | None) -> None:
         # Die bisherige Zeilennummer kann nach dem Filtern einer anderen Königin gehören.
         self.tabelle.selectionModel().clear()
-        koeniginnen = self.daten.koenigin_liste(nur_aktive=self.nur_aktive.isChecked())
         self.tabelle.setRowCount(len(koeniginnen))
         for zeile, k in enumerate(koeniginnen):
             zeile_fuellen(self.tabelle, zeile, [
@@ -145,10 +160,13 @@ class KoeniginnenSeite(QWidget):
     def _auswahl_geaendert(self) -> None:
         self.bearbeiten_knopf.setEnabled(ausgewaehlte_id(self.tabelle) is not None)
 
+    @dialog_laden
     def neu(self) -> None:
-        if KoeniginMaske(self.daten, None, self).exec() == QDialog.Accepted:
-            self.aktualisieren()
+        maske = KoeniginMaske(self.daten, None, self)
+        if maske.exec() == QDialog.Accepted:
+            self.aktualisieren(maske.neue_id)
 
+    @dialog_laden
     def bearbeiten(self) -> None:
         koenigin_id = ausgewaehlte_id(self.tabelle)
         if koenigin_id is None:
@@ -163,7 +181,7 @@ class KoeniginnenSeite(QWidget):
 class ZuchtModul(QWidget):
     zurueck = Signal()
 
-    def __init__(self, daten: BeispielDatenquelle) -> None:
+    def __init__(self, daten: Datenquelle) -> None:
         super().__init__()
         layout = QVBoxLayout(self)
         layout.setContentsMargins(16, 14, 16, 14)
@@ -185,8 +203,8 @@ class ZuchtModul(QWidget):
         self.unterseiten = QTabWidget()
         self.unterseiten.addTab(self.zuchtserien, "Zuchtserien")
         self.unterseiten.addTab(self.koeniginnen, "Königinnen")
+        self.unterseiten.currentChanged.connect(self.aktualisieren)
         layout.addWidget(self.unterseiten, 1)
 
     def aktualisieren(self) -> None:
-        self.zuchtserien.aktualisieren()
-        self.koeniginnen.aktualisieren()
+        self.unterseiten.currentWidget().aktualisieren()

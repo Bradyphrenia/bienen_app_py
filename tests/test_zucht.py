@@ -80,10 +80,20 @@ class ArbeitskopieTests(unittest.TestCase):
             with self.subTest(datenbank=datenbank):
                 bestand = Datenbestand(koenigin_datensaetze=[
                     Koenigin(id=999, koenigin="Alt", jahr="24")])
-                daten = (DatenbankDatenquelle(bestand, "dbname=biene_app_test")
+                daten = (DatenbankDatenquelle(None, "biene_app_test")
                          if datenbank else BeispielDatenquelle(bestand))
-                # Nur die SQL-Ausführung ersetzen: keine Datenbankverbindung.
-                with patch.object(DatenbankDatenquelle, "_schreiben") as schreiben:
+                # Einzelabruf und Commit auf demselben lokalen Datensatz simulieren.
+                lokal = BeispielDatenquelle(bestand)
+
+                def speichern(sql, parameter):
+                    self.assertIn("jahr = %s", sql)
+                    werte = {"jahr": parameter[0]}
+                    if "bemerkungen = %s" in sql:
+                        werte["bemerkungen"] = parameter[1]
+                    lokal.koenigin_aendern(parameter[-1], werte)
+
+                with patch.object(DatenbankDatenquelle, "koenigin_laden", lokal.koenigin_laden), \
+                        patch.object(DatenbankDatenquelle, "_schreiben", side_effect=speichern) as schreiben:
                     daten.koenigin_aendern(999, {"jahr": "24", "bemerkungen": "Notiz"})
                     self.assertEqual(daten.koenigin_laden(999).jahr, "24")
                     self.assertEqual(daten.koenigin_laden(999).bemerkungen, "Notiz")
@@ -365,9 +375,12 @@ class ZuchtMaskenTests(unittest.TestCase):
 
     def test_modul_listen_und_filter(self) -> None:
         modul = ZuchtModul(self.daten)
+        modul.aktualisieren()
         self.assertEqual(modul.zuchtserien.tabelle.rowCount(), 2)
         self.assertEqual(modul.zuchtserien.tabelle.item(0, 0).text(), "02")
         seite = modul.koeniginnen
+        self.assertEqual(seite.tabelle.rowCount(), 0)
+        modul.unterseiten.setCurrentWidget(seite)
         self.assertEqual(seite.tabelle.rowCount(), 4)  # ohne die inaktive
         seite.nur_aktive.setChecked(False)
         self.assertEqual(seite.tabelle.rowCount(), 5)

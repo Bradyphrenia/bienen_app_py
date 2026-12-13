@@ -18,6 +18,8 @@ sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 from PySide6.QtWidgets import QApplication, QMessageBox  # noqa: E402
 
 from bienen_app.datenzugriff import BeispielDatenquelle, SpeicherFehler  # noqa: E402
+from bienen_app.biene_lesen import Datenbestand
+from bienen_app.modelle import Ernte, Schleuderung, Abfuellung
 from bienen_app.oberflaeche.ernte import ErnteModul  # noqa: E402
 from bienen_app.oberflaeche.ernte_masken import (AbfuellungMaske, ErnteMaske,  # noqa: E402
                                                SchleuderungMaske)
@@ -27,6 +29,24 @@ app = QApplication.instance() or QApplication([])
 
 
 class ArbeitskopieTests(unittest.TestCase):
+    def test_jahresfilter_je_unterseite_und_ohne_datum(self):
+        def zeilen(typ):
+            return [typ(id=1), typ(id=2, datum=date(1999, 1, 1)),
+                    typ(id=3, datum=date(2026, 12, 31))]
+        modul = ErnteModul(BeispielDatenquelle(Datenbestand(
+            ernten=zeilen(Ernte), schleuderungen=zeilen(Schleuderung),
+            abfuellungen=zeilen(Abfuellung))))
+        modul.aktualisieren()
+        for seite in (modul.ernten, modul.schleuderungen, modul.abfuellungen):
+            modul.unterseiten.setCurrentWidget(seite)
+            self.assertEqual(seite.tabelle.rowCount(), 3)
+            seite.jahr_filter.setCurrentText("1999")
+            self.assertEqual(seite.tabelle.rowCount(), 1)
+            self.assertIn("1999", seite.tabelle.item(0, 0).text())
+            seite.jahr_filter.setCurrentText("Ohne Datum")
+            self.assertEqual(seite.tabelle.rowCount(), 1)
+            self.assertEqual(seite.tabelle.item(0, 0).text(), "—")
+
     def setUp(self) -> None:
         self.daten = BeispielDatenquelle()
 
@@ -135,6 +155,7 @@ class MaskenTests(unittest.TestCase):
         self.assertEqual((neu.stand, neu.honigsorte, neu.charge, neu.menge, neu.wassergehalt),
                          ("HG & WA", "Sommertracht", "III", 23, 17.3))
         seite = ErnteModul(self.daten)
+        seite.unterseiten.setCurrentWidget(seite.schleuderungen)
         tabelle = seite.schleuderungen.tabelle
         self.assertEqual(tabelle.item(0, 5).text(), "17,3 %")
         tabelle.selectRow(0)
@@ -161,9 +182,12 @@ class MaskenTests(unittest.TestCase):
 
     def test_modul_listen_und_hauptmenue(self) -> None:
         modul = ErnteModul(self.daten)
+        modul.aktualisieren()
         self.assertEqual([modul.unterseiten.tabText(i) for i in range(modul.unterseiten.count())],
                          ["Ernte", "Schleuderung", "Abfüllung"])
         self.assertEqual(modul.ernten.tabelle.rowCount(), 4)
+        self.assertEqual(modul.abfuellungen.tabelle.rowCount(), 0)
+        modul.unterseiten.setCurrentWidget(modul.abfuellungen)
         self.assertEqual(modul.abfuellungen.tabelle.item(0, 5).text(), "—")
         self.assertEqual(modul.abfuellungen.tabelle.item(1, 5).text(), "17,6 %")
         fenster = Hauptfenster(self.daten)

@@ -11,7 +11,7 @@ import logging
 from PySide6.QtWidgets import (QDialog, QDialogButtonBox, QFormLayout, QMessageBox,
                                QVBoxLayout, QWidget)
 
-from ..datenzugriff import BeispielDatenquelle, SpeicherFehler
+from ..datenzugriff import Datenquelle, SpeicherFehler
 from ..modelle import (ABFUELLUNG_FELDER, ERNTE_FELDER, SCHLEUDERUNG_FELDER,
                        Abfuellung, Ernte, Schleuderung)
 from .eingabefelder import (EingabeFehler, AuswahlFeld, DatumFeld, GanzzahlFeld,
@@ -78,7 +78,7 @@ class _Maske(QDialog):
 
 
 class ErnteMaske(_Maske):
-    def __init__(self, daten: BeispielDatenquelle, ernte: Ernte | None = None,
+    def __init__(self, daten: Datenquelle, ernte: Ernte | None = None,
                  parent: QWidget | None = None) -> None:
         super().__init__(parent)
         self.daten = daten
@@ -102,13 +102,13 @@ class ErnteMaske(_Maske):
 
     def _sichern(self, werte: dict) -> None:
         if self.ernte is None:
-            self.daten.ernte_anlegen(werte)
+            self.neue_id = self.daten.ernte_anlegen(werte)
         else:
             self.daten.ernte_aendern(self.ernte.id, werte)
 
 
 class SchleuderungMaske(_Maske):
-    def __init__(self, daten: BeispielDatenquelle, schleuderung: Schleuderung | None = None,
+    def __init__(self, daten: Datenquelle, schleuderung: Schleuderung | None = None,
                  parent: QWidget | None = None) -> None:
         super().__init__(parent)
         self.daten = daten
@@ -131,13 +131,13 @@ class SchleuderungMaske(_Maske):
 
     def _sichern(self, werte: dict) -> None:
         if self.schleuderung is None:
-            self.daten.schleuderung_anlegen(werte)
+            self.neue_id = self.daten.schleuderung_anlegen(werte)
         else:
             self.daten.schleuderung_aendern(self.schleuderung.id, werte)
 
 
 class AbfuellungMaske(_Maske):
-    def __init__(self, daten: BeispielDatenquelle, abfuellung: Abfuellung | None = None,
+    def __init__(self, daten: Datenquelle, abfuellung: Abfuellung | None = None,
                  parent: QWidget | None = None) -> None:
         super().__init__(parent)
         self.daten = daten
@@ -160,6 +160,6 @@ class AbfuellungMaske(_Maske):
 
     def _sichern(self, werte: dict) -> None:
         if self.abfuellung is None:
-            self.daten.abfuellung_anlegen(werte)
+            self.neue_id = self.daten.abfuellung_anlegen(werte)
         else:
             self.daten.abfuellung_aendern(self.abfuellung.id, werte)

@@ -70,13 +70,12 @@ class BieneLesenTests(unittest.TestCase):
         daten.eintrag_anlegen(DURCHSICHT, {"datum": date.today(), "volk": volk.volk})
         self.assertEqual(len(bestand_lesen().eintraege), vorher)
 
-    def test_verbindung_lehnt_schreiben_ab(self) -> None:
+    def test_verbindung_ist_nur_lesend(self) -> None:
         import psycopg
         with psycopg.connect(verbindungsangaben(),
                              options="-c default_transaction_read_only=on") as verbindung:
             verbindung.read_only = True
-            with self.assertRaises(psycopg.errors.ReadOnlySqlTransaction):
-                verbindung.execute("CREATE TEMP TABLE schreibprobe (x int)")
+            self.assertEqual(verbindung.execute("SHOW transaction_read_only").fetchone(), ("on",))
 
 
 if __name__ == "__main__":

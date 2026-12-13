@@ -10,7 +10,7 @@ import logging
 from PySide6.QtWidgets import (QDialog, QDialogButtonBox, QFormLayout, QLabel,
                                QMessageBox, QVBoxLayout, QWidget)
 
-from ..datenzugriff import BeispielDatenquelle, SpeicherFehler
+from ..datenzugriff import Datenquelle, SpeicherFehler
 from ..modelle import KOENIGIN_FELDER, Koenigin
 from .eingabefelder import (EingabeFehler, AuswahlFeld, GanzzahlFeld, JahrFeld,
                             OptionalesDatumFeld, TextFeld)
@@ -20,7 +20,7 @@ log = logging.getLogger(__name__)
 
 
 class KoeniginMaske(QDialog):
-    def __init__(self, daten: BeispielDatenquelle, koenigin: Koenigin | None = None,
+    def __init__(self, daten: Datenquelle, koenigin: Koenigin | None = None,
                  parent: QWidget | None = None) -> None:
         super().__init__(parent)
         self.daten = daten
@@ -98,7 +98,7 @@ class KoeniginMaske(QDialog):
         try:
             werte = self._werte_sammeln()
             if self.koenigin is None:
-                self.daten.koenigin_anlegen(werte)
+                self.neue_id = self.daten.koenigin_anlegen(werte)
             else:
                 self.daten.koenigin_aendern(self.koenigin.id, werte)
         except (SpeicherFehler, EingabeFehler) as fehler:

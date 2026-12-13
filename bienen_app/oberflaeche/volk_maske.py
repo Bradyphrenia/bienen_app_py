@@ -7,7 +7,7 @@ import logging
 from PySide6.QtWidgets import (QDialog, QDialogButtonBox, QFormLayout, QLabel,
                                QMessageBox, QVBoxLayout, QWidget)
 
-from ..datenzugriff import BeispielDatenquelle, SpeicherFehler
+from ..datenzugriff import Datenquelle, SpeicherFehler
 from ..modelle import VOLK_FELDER, Volk
 from .eingabefelder import (EingabeFehler, AuswahlFeld, DatumFeld, GanzzahlFeld,
                             OptionalesDatumFeld)
@@ -16,7 +16,7 @@ log = logging.getLogger(__name__)
 
 
 class VolkMaske(QDialog):
-    def __init__(self, daten: BeispielDatenquelle, volk: Volk | None = None,
+    def __init__(self, daten: Datenquelle, volk: Volk | None = None,
                  parent: QWidget | None = None) -> None:
         super().__init__(parent)
         self.daten = daten

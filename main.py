@@ -14,14 +14,17 @@ import logging
 import sys
 from pathlib import Path
 
+import psycopg
+from psycopg_pool import ConnectionPool
 from PySide6.QtCore import Qt, QTimer
 from PySide6.QtWidgets import QApplication, QMessageBox
 
-from bienen_app.biene_lesen import (STANDARD_VERBINDUNG, LeseFehler, bestand_lesen,
+from bienen_app.biene_lesen import (STANDARD_VERBINDUNG, LeseFehler,
                                      verbindungsangaben)
 from bienen_app.datenbank_schreiben import DatenbankDatenquelle
-from bienen_app.datenzugriff import BeispielDatenquelle
+from bienen_app.datenzugriff import BeispielDatenquelle, Datenquelle
 from bienen_app.oberflaeche.hauptfenster import Hauptfenster
+from bienen_app.sitzung import Sitzung
 
 PROTOKOLL = Path(__file__).resolve().parent / "bienen_app.log"
 
@@ -35,9 +38,27 @@ def protokoll_einrichten() -> None:
     )
 
 
+def pool_oeffnen(angaben: str, nur_lesen: bool) -> tuple[ConnectionPool, str]:
+    optionen = {"options": "-c default_transaction_read_only=on"} if nur_lesen else {}
+    pool = ConnectionPool(angaben, min_size=1, max_size=4, timeout=5,
+                          kwargs=optionen, open=False)
+    try:
+        psycopg.conninfo.conninfo_to_dict(angaben)
+        pool.open()
+        with pool.connection() as db:
+            name = db.info.dbname
+            if not name:
+                raise LeseFehler("Der Datenbankname fehlt.")
+        return pool, name
+    except (psycopg.Error, LeseFehler) as fehler:
+        pool.close()
+        logging.error("Verbindungsprüfung fehlgeschlagen: %s", type(fehler).__name__)
+        raise LeseFehler("Die Datenbank ist nicht erreichbar.") from fehler
+
+
 def datenquelle_oeffnen(nur_beispieldaten: bool,
-                        nur_lesen: bool = False) -> BeispielDatenquelle:
-    """Daten aus der Datenbank laden (Standard: „biene“).
+                        nur_lesen: bool = False) -> Datenquelle:
+    """Verbindung prüfen, ohne Fachtabellen zu lesen (Standard: „biene“).
 
     Standard (vom Nutzer freigegeben): Speichern schreibt in die Datenbank.
     Mit ``nur_lesen`` ändert Speichern nur die Arbeitskopie. Der Aufrufer
@@ -46,13 +67,11 @@ def datenquelle_oeffnen(nur_beispieldaten: bool,
     if nur_beispieldaten:
         return BeispielDatenquelle()
     angaben = verbindungsangaben()
-    bestand = bestand_lesen(angaben)
-    if nur_lesen:
-        return BeispielDatenquelle(bestand)
-    return DatenbankDatenquelle(bestand, angaben)
+    pool, name = pool_oeffnen(angaben, nur_lesen)
+    return Sitzung(pool, name) if nur_lesen else DatenbankDatenquelle(pool, name)
 
 
-def datenquelle_beim_start(beispieldaten: bool, nur_lesen: bool) -> BeispielDatenquelle | None:
+def datenquelle_beim_start(beispieldaten: bool, nur_lesen: bool) -> Datenquelle | None:
     while True:
         try:
             return datenquelle_oeffnen(beispieldaten, nur_lesen)
@@ -129,6 +148,7 @@ def main() -> int:
         daten = datenquelle_beim_start(argumente.beispieldaten, argumente.nur_lesen)
         if daten is None:
             return 0
+    app.aboutToQuit.connect(daten.schliessen)
     fenster = Hauptfenster(daten)
     if argumente.screenshot:
         Path(argumente.screenshot).parent.mkdir(parents=True, exist_ok=True)

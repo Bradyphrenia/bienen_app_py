@@ -1,18 +1,20 @@
 # Bienen-App – erste Version
 
 Lokale PySide6-Desktop-Anwendung nach `bienen_app_entwurf.md`. Beim Start
-werden die Daten aus der lokalen PostgreSQL-Datenbank `biene` geladen
-(Zugangsdaten wie bei psql aus `~/.pgpass`). **Speichern in den Masken
+prüft die App die Verbindung zur lokalen PostgreSQL-Datenbank `biene`
+(Zugangsdaten wie bei psql aus `~/.pgpass`). Erst beim Öffnen eines Moduls
+oder Unterreiters lädt sie die zugehörigen Daten. **Speichern in den Masken
 schreibt in die Datenbank** (vom Nutzer freigegeben am 4. Dezember 2026).
-Löschen gibt es in der App nicht – nur über Navicat. Kann die App die Daten
-beim Start nicht laden, erscheint eine Warnung. Nach dem Start von PostgreSQL
+Löschen gibt es in der App nicht – nur über Navicat. Kann die App keine
+Verbindung herstellen, erscheint eine Warnung. Nach dem Start von PostgreSQL
 kannst du **Erneut versuchen**, **Beispieldaten verwenden** oder **Beenden**
 wählen. Änderungen an Beispieldaten gehen beim Beenden verloren.
 Die Statuszeile unten zeigt die Datenquelle. Den Datenbanknamen übernimmt die App beim
 Laden aus der geöffneten PostgreSQL-Verbindung. Für Tabellen und Sequenzen
 verwendet die App beim Lesen und Schreiben ausdrücklich das Schema `public`.
 
-- Nur lesen (Speichern ändert nur die Arbeitskopie): `.venv/bin/python main.py --nur-lesen`
+- Nur lesen: `.venv/bin/python main.py --nur-lesen`. Änderungen bleiben beim
+  Filtern, Blättern und Wechseln der Reiter sichtbar und verfallen beim Beenden.
 - Nur Beispieldaten: `.venv/bin/python main.py --beispieldaten`
 - Testkopie statt `biene`:
   `BIENEN_DB="host=localhost port=5432 dbname=biene_app_test" .venv/bin/python main.py`
@@ -33,14 +35,22 @@ Königinnen (anzeigen, anlegen, bearbeiten); **Ernte, Schleudern & Abfüllen**
 öffnet die Reiter **Ernte**, **Schleuderung** und **Abfüllung**.
 **Gewichte** zeigt die Messungen aller Völker. **Modulauswahl** führt zurück.
 
-Unter **Gewichte** kannst du nach Volk filtern. **Neues Gewicht …** übernimmt
+Unter **Gewichte** kannst du nach Volk und Jahr filtern. Mit **Älter →** und
+**← Neuer** blätterst du durch jeweils bis zu 100 Messungen. Nach dem Speichern
+zeigt die App die Seite der Messung und markiert sie. Änderst du das Volk oder
+Jahr der Messung, folgt ein gesetzter Filter der Änderung.
+**Neues Gewicht …** übernimmt
 das ausgewählte Volk, die aktuelle Uhrzeit und die Einheit `kg`. Gib das
 Gewicht mit Dezimalkomma ein. Zum Korrigieren doppelklicke auf eine Messung
 oder wähle **Gewicht bearbeiten …**.
 
-Die App bezieht die ID jeder neuen Gewichtsmessung über
+Beim Speichern in PostgreSQL bezieht die App die ID jeder neuen Gewichtsmessung über
 `nextval('public.gewichte_seq')`. Andere Anwendungen können beim Einfügen
 die Spalte `id` weglassen. PostgreSQL nutzt dann dieselbe Sequenz.
+
+Für **Ernte**, **Schleuderung** und **Abfüllung** kannst du getrennt ein
+Jahr auswählen. **Alle Jahre** zeigt auch undatierte Altdaten, **Ohne Datum**
+zeigt nur diese. Eine fehlgeschlagene Abfrage kannst du im Fehlerdialog wiederholen.
 
 Mit **Neue Schleuderung …** erfasst du Datum, Stand, Honigsorte, Charge,
 Menge, Wassergehalt (%) und Notiz. Nur das Datum ist Pflicht. Die Standauswahl
@@ -104,9 +114,12 @@ erfundenen Daten zusätzlich `--beispieldaten` angeben.
 | `main.py` | Start, Protokoll (`bienen_app.log`), Bildschirmfoto-Option |
 | `bienen_app/modelle.py` | Feldlisten der Tabellen (`GEMEINSAME_FELDER`, `ZUSATZFELDER`, `VOLK_FELDER`, `KOENIGIN_FELDER`, `ZUCHTSERIE_FELDER`, `ERNTE_FELDER`, `SCHLEUDERUNG_FELDER`, `ABFUELLUNG_FELDER`) |
 | `bienen_app/regeln.py` | Fachliche Regeln: aktive Völker, Zuordnung zur Belegung, letzte Bewertung, Zuchttermine (Kopie des Datenbank-Triggers) |
-| `bienen_app/biene_lesen.py` | Nur-Lese-Zugriff auf `biene` (SQL-Abfragen, Verbindung) |
+| `bienen_app/biene_lesen.py` | Verbindungsangaben und lesender Referenzabruf für Tests |
+| `bienen_app/datenbank_lesen.py` | Gezielte Listen, Filter, Einzelabrufe und Völkerübersicht |
+| `bienen_app/sitzung.py` | Lokale Änderungen bei `--nur-lesen` |
+| `bienen_app/oberflaeche/laden.py` | Qt-Worker, Wiederholung und Schutz vor veralteten Antworten |
 | `bienen_app/datenbank_schreiben.py` | Speichern in die Datenbank: Transaktionen, UPDATE ONLY, freie id |
-| `bienen_app/datenzugriff.py` | Arbeitskopie und Beispieldaten, Auswahllisten; Basis der PostgreSQL-Datenquelle |
+| `bienen_app/datenzugriff.py` | Typisierte Schnittstelle, gemeinsame Prüfungen, Beispieldaten |
 | `bienen_app/beispieldaten.py` | Erfundene Beispieldaten inkl. Sonderfälle |
 | `bienen_app/oberflaeche/hauptfenster.py` | Modulauswahl, Menü „Module“, Reiter für parallel geöffnete Module (neues Modul hier eintragen) |
 | `bienen_app/oberflaeche/zucht.py` | Modul „Zucht & Königinnen“: Listen Zuchtserien und Königinnen |
@@ -131,6 +144,9 @@ erfundenen Daten zusätzlich `--beispieldaten` angeben.
 | `tests/test_biene_lesen.py` | Lesen aus `biene` (nur lesend; übersprungen, wenn nicht erreichbar) |
 | `tests/datenbanktest_hilfe.py` | Prüft vor den Datenbanktests, ob PostgreSQL antwortet |
 | `tests/test_datenbankname.py` | Datenbankanzeige und Fehlerprotokoll mit simulierter Verbindung |
+| `tests/test_modulabfragen.py` | Tabellenzugriffe beim Start und Modulwechsel auf der Testkopie |
+| `tests/test_start.py`, `tests/test_laden.py` | Startoptionen, Fehlerdialoge und Qt-Worker |
+| `tests/startmessung.py` | SQL, Zeilen, Laufzeit und Speicher auf der Testkopie |
 | `tests/test_datenbank_schreiben.py` | Speichern in der Testkopie `biene_app_test`, auch Königin, Zuchtserie, Ernte, Schleuderung und Abfüllung (räumt auf) |
 | `sicherungen/` | Sicherungen von `biene` (nur im Projektordner, nicht im Code) |
 | `bienen_app_entwurf.md` · `FORTSCHRITT.md` · `ENTWICKLUNGSVERLAUF.md` | Anforderungen · aktueller Stand und Prüfbelege · archivierter Verlauf |
@@ -147,7 +163,7 @@ Umsetzungsstand und offene Punkte: siehe `FORTSCHRITT.md`.
 
 - Vor manuellen Änderungen in Navicat die Bienen-App vollständig beenden.
 - Änderungen an Daten oder Auswahlwerten in Navicat durchführen und abschließen.
-- Danach die Bienen-App neu starten. Daten und Auswahllisten werden beim Start neu geladen.
+- Danach die Bienen-App neu starten. Daten und Auswahllisten werden beim Aufruf der jeweiligen Ansicht oder Maske neu geladen.
 - App und Navicat werden nicht gleichzeitig zum Bearbeiten verwendet. Eine zusätzliche Konfliktprüfung oder eine Funktion „Daten neu laden“ ist für diesen vereinbarten Ablauf vorerst nicht erforderlich.
 
 ### Schutz der automatischen Schreibtests
@@ -165,11 +181,13 @@ Die Schutzprüfung lässt sich ohne Datenbankzugriff testen:
 
 ## Dokumentation und Prüfstand
 
+Bedarfsgesteuertes Laden · [Architektur](Datenzugriff.md) · [Aufgabennachweis](todo.md).
+
 - `bienen_app_entwurf.md`: geltende Anforderungen und Entscheidungen.
 - `FORTSCHRITT.md`: aktueller Stand, offene Punkte und Prüfbelege.
 - `ENTWICKLUNGSVERLAUF.md`: archivierte frühere Berichte, keine aktuellen Arbeitsanweisungen.
 
-Am 12. Dezember 2026 bestanden alle 114 Tests (96 lokale und 18 PostgreSQL-Tests). Nur eine ausbleibende Serverantwort führt zum Überspringen der Testgruppen. Bei erreichbarem Server zählen Anmelde- und SQL-Fehler als Testfehler. Einzelheiten stehen in `FORTSCHRITT.md`.
+Am 13. Dezember 2026 bestanden alle 130 Tests (106 lokale und 24 PostgreSQL-Tests). Nur eine ausbleibende Serverantwort führt zum Überspringen der Testgruppen. Bei erreichbarem Server zählen Anmelde- und SQL-Fehler als Testfehler. Einzelheiten stehen in `FORTSCHRITT.md`.
 
 **Bewertungen:** Auch wenn du nur eine Notiz änderst, musst du ungültige
 Altwerte für Sanftmut oder Volksstärke vor dem Speichern auf einen Wert

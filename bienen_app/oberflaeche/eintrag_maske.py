@@ -16,7 +16,8 @@ from PySide6.QtWidgets import (QDialog, QDialogButtonBox, QFormLayout,
                                QPlainTextEdit, QPushButton, QToolButton,
                                QVBoxLayout, QWidget)
 
-from ..datenzugriff import BeispielDatenquelle, SpeicherFehler
+from ..datenzugriff import Datenquelle, SpeicherFehler
+from .laden import Laden
 from ..modelle import (ART_ANZEIGE, BEHANDLUNG, FUETTERUNG, Eintrag, Volk,
                        felder_der_art)
 from ..regeln import eintragsdatum_pruefen, letzte_bewertung
@@ -41,11 +42,12 @@ class MemoFeld(QPlainTextEdit):
 
 
 class EintragMaske(QDialog):
-    def __init__(self, daten: BeispielDatenquelle, volk: Volk, art: str,
+    def __init__(self, daten: Datenquelle, volk: Volk, art: str,
                  vorhandener_eintrag: Eintrag | None = None,
                  parent: QWidget | None = None) -> None:
         super().__init__(parent)
         self.daten = daten
+        self.laden = Laden(self, daten.hintergrund)
         self.volk = volk
         self.art = art
         self.eintrag = vorhandener_eintrag
@@ -191,13 +193,22 @@ class EintragMaske(QDialog):
     # ------------------------------------------------------------------
     def _letzte_bewertung_uebernehmen(self) -> None:
         """Füllt nur Sanftmut und Volksstärke, jeweils aus eigener Quelle."""
-        eintraege = self.daten.eintraege_zum_namen(self.volk.volk)
+        daten, volk = self.daten, self.volk
+        vorher = {feld: self.felder[feld].wert() for feld in ("sanftmut", "volksstaerke")}
+        self.laden.starten(lambda: daten.eintraege(volk),
+                           lambda liste: self._bewertung_setzen(liste, vorher))
+
+    def _bewertung_setzen(self, eintraege: list[Eintrag], vorher: dict) -> None:
         if self.eintrag is not None:
             # Den gerade bearbeiteten Eintrag nicht als seine eigene Quelle nutzen.
             eintraege = [e for e in eintraege
                          if not (e.art == self.eintrag.art and e.id == self.eintrag.id)]
         hinweise = []
         for feld, name in (("sanftmut", "Sanftmut"), ("volksstaerke", "Volksstärke")):
+            if self.felder[feld].wert() != vorher[feld]:
+                # Während der Abfrage eingegebene Werte haben Vorrang.
+                hinweise.append(f"{name}: Eingabe beibehalten")
+                continue
             bewertung = letzte_bewertung(eintraege, self.volk, feld)
             if bewertung is None:
                 hinweise.append(f"{name}: keine")

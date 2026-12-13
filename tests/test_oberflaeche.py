@@ -8,18 +8,18 @@ from __future__ import annotations
 import os
 import sys
 import unittest
-from unittest.mock import patch
+from unittest.mock import MagicMock, patch
 from datetime import date
 from pathlib import Path
 
 os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 
-from PySide6.QtCore import QTimer  # noqa: E402
+from PySide6.QtCore import QThreadPool, QTimer  # noqa: E402
 from PySide6.QtWidgets import QApplication, QMessageBox  # noqa: E402
 
 import main  # noqa: E402
-from bienen_app.biene_lesen import Datenbestand, LeseFehler  # noqa: E402
+from bienen_app.biene_lesen import LeseFehler  # noqa: E402
 from bienen_app.datenbank_schreiben import DatenbankDatenquelle  # noqa: E402
 from bienen_app.datenzugriff import BeispielDatenquelle  # noqa: E402
 from bienen_app.modelle import BEHANDLUNG, DURCHSICHT, FUETTERUNG  # noqa: E402
@@ -47,17 +47,17 @@ class StartdialogTests(unittest.TestCase):
 
     def test_erneut_versuchen_behaelt_betriebsart(self) -> None:
         for nur_lesen in (False, True):
-            bestand = Datenbestand(datenbankname="biene", beschreibung="Nur lesend")
             with self.subTest(nur_lesen=nur_lesen), patch.object(
-                    main, "bestand_lesen", side_effect=[LeseFehler(), bestand]) as lesen:
+                    main, "pool_oeffnen", side_effect=[LeseFehler(), (MagicMock(), "biene")]) as lesen:
                 self._klick_planen("Erneut versuchen")
                 daten = main.datenquelle_beim_start(False, nur_lesen)
                 self.assertEqual(lesen.call_count, 2)
                 self.assertEqual(isinstance(daten, DatenbankDatenquelle), not nur_lesen)
-                self.assertEqual(daten.aktive_voelker(), [])
+                with patch.object(DatenbankDatenquelle, "_lesen", return_value=[]):
+                    self.assertEqual(daten.aktive_voelker(), [])
 
     def test_beispieldaten_nur_auf_wunsch(self) -> None:
-        with patch.object(main, "bestand_lesen", side_effect=LeseFehler()) as lesen:
+        with patch.object(main, "pool_oeffnen", side_effect=LeseFehler()) as lesen:
             self._klick_planen("Beispieldaten verwenden")
             daten = main.datenquelle_beim_start(False, False)
             self.assertIn("Beispieldaten", daten.beschreibung)
@@ -66,7 +66,7 @@ class StartdialogTests(unittest.TestCase):
             lesen.assert_called_once()
 
     def test_beenden_und_fenster_schliessen_ohne_datenquelle(self) -> None:
-        with patch.object(main, "bestand_lesen", side_effect=LeseFehler()):
+        with patch.object(main, "pool_oeffnen", side_effect=LeseFehler()):
             self._klick_planen("Beenden")
             self.assertIsNone(main.datenquelle_beim_start(False, False))
             QTimer.singleShot(0, lambda: app.activeModalWidget().close())
@@ -113,6 +113,16 @@ class MaskenTests(unittest.TestCase):
         self.assertIn("05.10.2026", maske.uebernahme_hinweis.text())
         self.assertIn("02.09.2026", maske.uebernahme_hinweis.text())
 
+    def test_spaete_bewertung_ueberschreibt_keine_eingabe(self) -> None:
+        self.daten.hintergrund = True
+        maske = EintragMaske(self.daten, self.volk, DURCHSICHT)
+        maske._letzte_bewertung_uebernehmen()
+        maske.felder["sanftmut"].setze_wert(1)
+        self.assertTrue(QThreadPool.globalInstance().waitForDone(3000))
+        app.processEvents()
+        self.assertEqual(maske.felder["sanftmut"].wert(), 1)
+        self.assertEqual(maske.felder["volksstaerke"].wert(), 3)
+
     def test_bearbeiten_erhaelt_werte(self) -> None:
         eintrag = self.daten.eintrag_laden(BEHANDLUNG, 113)
         maske = EintragMaske(self.daten, self.volk, BEHANDLUNG, eintrag)
@@ -122,6 +132,7 @@ class MaskenTests(unittest.TestCase):
 
     def test_speichern_aktualisiert_uebersicht(self) -> None:
         fenster = Voelkeruebersicht(self.daten)
+        fenster.aktualisieren()
         fenster.tabelle.selectRow(0)
         maske = EintragMaske(self.daten, fenster.ausgewaehltes_volk(), DURCHSICHT)
         maske.felder["sanftmut"].setze_wert(1)
@@ -202,6 +213,7 @@ class MaskenTests(unittest.TestCase):
         maske._speichern()
         self.assertEqual(self.daten.volk_laden(volk.id).nummer, 42)
         seite = Voelkeruebersicht(self.daten)
+        seite.aktualisieren()
         self.assertEqual(seite.anzahl.text(), "8 aktive Völker · 2 Stände")
 
     def test_neues_volk_hat_heutiges_datum(self) -> None:

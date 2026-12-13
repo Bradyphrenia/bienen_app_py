@@ -1,9 +1,6 @@
-"""Daten aus der PostgreSQL-Datenbank ``biene`` beim Start LESEND laden.
+"""Verbindungsangaben und lesender Referenzabruf für Vergleichstests.
 
-Dieses Modul liest nur. Die Anwendung arbeitet danach mit dem geladenen
-Bestand im Arbeitsspeicher. Geschrieben wird ausschließlich beim Speichern
-einer Maske, und zwar in ``datenbank_schreiben.py`` (vom Nutzer freigegeben,
-siehe Entwurf Abschnitt 12); mit ``--nur-lesen`` gar nicht.
+Der reguläre Betrieb nutzt die gezielten Abfragen in ``datenbank_lesen``.
 
 Doppelte Absicherung gegen Schreibzugriffe beim Laden:
 1. ``default_transaction_read_only=on`` für die ganze Sitzung,

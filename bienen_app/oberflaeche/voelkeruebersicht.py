@@ -13,9 +13,9 @@ from PySide6.QtWidgets import (QAbstractItemView, QDialog, QHBoxLayout,
                                QTableWidget, QTableWidgetItem, QVBoxLayout,
                                QWidget)
 
-from ..datenzugriff import BeispielDatenquelle
+from ..datenzugriff import Datenquelle, Volksstand
+from .laden import Laden, dialog_laden
 from ..modelle import BEHANDLUNG, DURCHSICHT, FUETTERUNG, Bewertung, Volk
-from ..regeln import letzte_bewertung, letzte_regulaere_durchsicht
 from .eingabefelder import datum_text
 from .eintraege_liste import EintraegeListe
 from .eintrag_maske import EintragMaske
@@ -36,9 +36,10 @@ def _bewertung_text(bewertung: Bewertung | None) -> str:
 class Voelkeruebersicht(QWidget):
     zurueck = Signal()
 
-    def __init__(self, daten: BeispielDatenquelle) -> None:
+    def __init__(self, daten: Datenquelle) -> None:
         super().__init__()
         self.daten = daten
+        self.laden = Laden(self, daten.hintergrund)
         self.voelker: list[Volk] = []
         layout = QVBoxLayout(self)
         layout.setContentsMargins(16, 14, 16, 14)
@@ -100,18 +101,22 @@ class Voelkeruebersicht(QWidget):
         leiste.addStretch(1)
         layout.addLayout(leiste)
 
-        self.aktualisieren()
+        self._auswahl_geaendert()
 
     # ------------------------------------------------------------------
     def aktualisieren(self, volk_id: int | None = None) -> None:
         """Nur dasselbe Volk wieder auswählen, sonst zurück zur Modulauswahl."""
         if volk_id is None and self.ausgewaehltes_volk():
             volk_id = self.ausgewaehltes_volk().id
+        self.laden.starten(self.daten.uebersicht,
+                           lambda liste: self._anzeigen(liste, volk_id))
+
+    def _anzeigen(self, liste: list[Volksstand], volk_id: int | None) -> None:
         self.tabelle.selectionModel().clear()
-        self.voelker = self.daten.aktive_voelker()
+        self.voelker = [stand.volk for stand in liste]
         self.tabelle.setRowCount(len(self.voelker))
-        for zeile, volk in enumerate(self.voelker):
-            eintraege = self.daten.eintraege_zum_namen(volk.volk)
+        for zeile, stand in enumerate(liste):
+            volk = stand.volk
             if volk.erstellt is None:
                 # Ohne Erstellungsdatum keine sichere Zuordnung -> nichts raten.
                 zellen = [volk.volk, volk.stand or "—", "Erstellungsdatum fehlt",
@@ -120,9 +125,9 @@ class Voelkeruebersicht(QWidget):
                 zellen = [
                     volk.volk,
                     volk.stand or "—",
-                    _bewertung_text(letzte_bewertung(eintraege, volk, "sanftmut")),
-                    _bewertung_text(letzte_bewertung(eintraege, volk, "volksstaerke")),
-                    datum_text(letzte_regulaere_durchsicht(eintraege, volk)),
+                    _bewertung_text(stand.sanftmut),
+                    _bewertung_text(stand.volksstaerke),
+                    datum_text(stand.durchsicht),
                     volk.koenigin or "—",
                 ]
             for spalte, text in enumerate(zellen):
@@ -163,6 +168,7 @@ class Voelkeruebersicht(QWidget):
                 f"seit {datum_text(volk.erstellt)}")
 
     # ------------------------------------------------------------------
+    @dialog_laden
     def _eintrag_neu(self, art: str) -> None:
         volk = self.ausgewaehltes_volk()
         if volk is None:
@@ -179,13 +185,16 @@ class Voelkeruebersicht(QWidget):
         if liste.geaendert:
             self.aktualisieren(volk.id)
 
+    @dialog_laden
     def _volk_bearbeiten(self) -> None:
         volk = self.ausgewaehltes_volk()
         if volk is None:
             return
+        volk = self.daten.volk_laden(volk.id)
         if VolkMaske(self.daten, volk, self).exec() == QDialog.Accepted:
             self.aktualisieren(volk.id)
 
+    @dialog_laden
     def _neues_volk(self) -> None:
         if VolkMaske(self.daten, None, self).exec() == QDialog.Accepted:
             self.aktualisieren()

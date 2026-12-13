@@ -1,8 +1,91 @@
 # Fortschritt – Bienen-App
 
-Stand: 12. Dezember 2026, Modul „Gewichte“ ergänzt. Neueste Prüfung: alle 114 Tests bestanden, davon 18 mit PostgreSQL.
 Anforderungen: `bienen_app_entwurf.md`. Bedienung: `README.md`.
 Frühere Berichte unverändert archiviert in `ENTWICKLUNGSVERLAUF.md`.
+
+## Abschluss der Aufgabenliste · 13. Dezember 2026
+
+Alle 15 Punkte in `todo.md` umgesetzt und geprüft. Aus dem Projektstamm:
+`.venv/bin/python -m unittest discover -s tests -v` – 130 bestanden in
+4,113 s, keine Fehler, keine übersprungen.
+
+- Lokal: 106 bestanden, einschließlich Qt-Worker, verzögerter Antworten,
+  Erhalt der Eingaben bei Commit-Fehlern und Screenshot-Start.
+- PostgreSQL: 24 bestanden. Sechs lesende Tests und 18 Tests auf der
+  geschützten Testkopie `biene_app_test` (17 Datenbanktests und ein
+  Qt-Test der Tabellenzugriffe). Schreibtests nur auf der Testkopie.
+- `pip check` und `git diff --check` erfolgreich. Bedienung in `README.md`,
+  Architektur in `bienen_app_entwurf.md` Abschnitt 17.
+
+Vergleichsmessung wie unten, einschließlich Wartezeit auf die Qt-Worker:
+
+| Phase | SQL | Zeilen | ms | RSS (MiB) |
+|---|---:|---:|---:|---:|
+| Start | 0 | 0 | 179,2 | 109,5 |
+| Gewichte | 3 | 118 | 45,7 | 114,1 |
+| Völkerübersicht | 2 | 30 | 14,4 | 115,2 |
+
+Beim Start entfielen 17 Abfragen und 20.272 Ergebniszeilen. Die gemessene
+Startzeit sank um 85,5 ms, der bisherige Speicherhöchststand um 13,9 MiB.
+Die erste Gewichtsseite benötigt nun 32,3 ms mehr, weil die App die Daten
+erst beim Öffnen abruft. Über alle drei Phasen zusammen wurden 148 statt
+20.272 Zeilen übertragen. Zeit und RSS sind Einzelmessungen auf demselben
+Rechner. Für die Bedienung gelten weiterhin die vereinbarten Navicat-Regeln.
+
+## Ausgangsmessung · 13. Dezember 2026
+
+114 Tests bestanden (96 lokal, 18 PostgreSQL), keine übersprungen.
+`PYTHONPATH=. .venv/bin/python tests/startmessung.py` mit `biene_app_test`,
+Qt offscreen, ein Durchlauf nach den Imports ab QApplication bis zur ersten
+Ereignisverarbeitung. SQL zählt Cursor-Aufrufe und deren Ergebniszeilen je
+Phase, RSS den bisherigen Höchststand des Prozesses.
+
+| Phase | SQL | Zeilen | ms | RSS (MiB) |
+|---|---:|---:|---:|---:|
+| Start | 17 | 20.272 | 264,7 | 123,4 |
+| Gewichte | 0 | 0 | 13,4 | 127,4 |
+| Völkerübersicht | 0 | 0 | 14,0 | 128,4 |
+
+Der Start lädt bereits alle Daten.
+
+## Verhalten abgesichert · 13. Dezember 2026
+
+`tests/test_start.py` prüft alle drei Entscheidungen im Fehlerdialog,
+den Screenshot-Start mit fehlerhafter Verbindung und mit Beispieldaten
+sowie lokale Neuanlage und Änderung bis zum Sitzungsende unter `--nur-lesen`.
+`tests/test_gewichte.py` prüft Filter und markierte ID beim Modulwechsel
+und das erneute Speichern nach einem Fehler mit erhaltener Eingabe.
+
+Gesamtlauf: 118 bestanden (100 lokal, 6 PostgreSQL-Lesetests und 12 Tests
+mit der geschützten Testkopie), keine übersprungen. Nächster Schritt:
+typisierte Datenzugriffsschnittstelle einführen und Schreibmethoden von
+vollständig geladenen Listen lösen.
+
+## Umstellung · 13. Dezember 2026
+
+- Typisiertes Protokoll und getrennte SQL-Lese-/Schreibmethoden ohne Listenabhängigkeit. Zwei Tests simulierten nur den Vollabruf; nach Umstellung auf simulierte Einzelabfragen 100 lokale und 18 PostgreSQL-Tests bestanden. Keine Tests übersprungen. Weiter: Verbindungspool.
+
+- Pool mit 1–4 Verbindungen, tatsächlichem Datenbanknamen und Schließen bei Programmende. 100 lokale und 18 PostgreSQL-Tests bestanden. Keine Tests übersprungen. Weiter: Laden bei Modulauswahl.
+
+- Konstruktoren lesen keine Fachdaten, Unterreiter laden einzeln. 100 lokale und 18 PostgreSQL-Tests bestanden. Zwischenmessung: Start 0 SQL, Gewichte noch 19.646 Zeilen, Völker noch 28 SQL. Keine Tests übersprungen. Weiter: Qt-Worker.
+
+- Listenabfragen im Qt-Threadpool, GUI-Slot mit Anfragenummer und Wiederholung. 118 bestehende Tests, zwei neue lokale Worker-Tests und Messung auf Testkopie erfolgreich. Keine Tests übersprungen. Weiter: Sitzungsänderungen unter --nur-lesen.
+
+- Sitzungsdaten überlagern gezielte Abfragen; negative IDs ohne Sequenz, Pool nur lesend. Filter und Seiten mit echten Daten der Testkopie geprüft. 102 lokale und 19 PostgreSQL-Tests bestanden. Keine Tests übersprungen. Weiter: Gewichte in der Oberfläche.
+
+- Gewichte: 100 Zeilen pro Seite, Volks-/Jahresfilter, ID-Abruf und Rang nach Korrektur. Fünf lokale Tests bestanden (105 gleiche Messzeiten, Mikrosekunden); Testkopie 3 SQL/118 Zeilen inklusive Filter und Vorschau. Keine Tests übersprungen. Weiter: Völkerübersicht.
+
+- Völkerübersicht mit unabhängigen Bewertungsquellen und ONLY. Bei einem und allen aktiven Völkern je zwei SQL-Aufrufe, Ergebnis wie regeln.py. 27 lokale und 14 Testkopie-Tests bestanden. Keine Tests übersprungen. Weiter: Belegungsfilter für Einträge.
+
+- Einträge je Name und inklusiver Belegung, Abruf per Art und ID. Grenztage, fehlende Daten, Wiederbelegung und gleich nummerierte Einträge geprüft: 103 lokale und 21 PostgreSQL-Tests bestanden. Keine Tests übersprungen. Weiter: Zucht.
+
+- Zucht: getrennte Ansichten, Namensvorschläge per Spaltenabruf und Anzeige nach Commit. Aktivfilter, Altwerte, Namensschutz und Triggertermine geprüft: 30 lokale und 16 Testkopie-Tests bestanden. Keine Tests übersprungen. Weiter: Ernte-Unterseiten.
+
+- Ernte, Schleuderung und Abfüllung: je Unterseite Alle Jahre, Einzeljahr oder Ohne Datum. 13 lokale und zwei Testkopie-Tests einschließlich Auswahlwerten und Füllzeichen bestanden. Keine Tests übersprungen. Weiter: Abnahme der bedarfsgerechten Modulabfragen.
+
+- Kein Vollabruf im Programm. Qt-Test gegen Testkopie protokolliert Tabellen beider Betriebsarten beim Start und für alle Module und Unterreiter. 104 lokale und 24 PostgreSQL-Tests bestanden. Keine Tests übersprungen. Weiter: Transaktionen und Fehlerfälle.
+
+- Einzeltransaktionen, Sequenzen und UPDATE mit genau einem Treffer geprüft. Commit-Fehlertest nach Korrektur der Qt-Konstante bestanden; Eingabe bleibt erhalten. 6 lokale und 23 PostgreSQL-Tests bestanden. Negativprobe für den Schreibschutz nur auf der Testkopie. Keine Tests übersprungen. Weiter: Gesamtlauf, Messvergleich und Dokumentation.
 
 ## Aktueller Funktionsumfang
 
@@ -18,9 +101,9 @@ Frühere Berichte unverändert archiviert in `ENTWICKLUNGSVERLAUF.md`.
 
 ## Datenzugriff und Betriebsablauf
 
-- `main.py` lädt beim Start aus `biene` (oder `BIENEN_DB`) über `biene_lesen.py` in einer Nur-Lese-Sitzung.
+- `main.py` prüft die Verbindung zu `biene` (oder `BIENEN_DB`); `datenbank_lesen.py` lädt die jeweils angeforderten Daten.
 - Standardmäßig schreibt Speichern aus den Masken über `DatenbankDatenquelle` in die ausgewählte Datenbank. Die Freigabe wurde im bisherigen Projektbericht festgehalten; das ist der aktuelle implementierte Betriebsmodus.
-- Jede Speicherung verwendet eine eigene Transaktion; Änderungen mit `UPDATE ONLY` und Prüfung auf genau einen Datensatz. Die Arbeitskopie wird erst nach erfolgreichem Commit angepasst.
+- Jede Speicherung verwendet eine eigene Transaktion; Änderungen mit `UPDATE ONLY` und Prüfung auf genau einen Datensatz. Die Anzeige wird erst nach erfolgreichem Commit aktualisiert.
 - Neue IDs werden mit `nextval` auf freie Verwendung in der Tabellenfamilie geprüft. Dabei erhöht sich der Sequenzzähler; das gilt auch bei späterem Rollback. Keine Schemaänderung oder Änderung der Sequenzdefinition.
 - `--nur-lesen`: echte Daten laden, Änderungen nur in der Arbeitskopie. `--beispieldaten`: erfundene Daten. Beide verlieren Änderungen beim Beenden. Bei Ladefehlern fragt die App vor dem Wechsel zu Beispieldaten nach.
 - Auswahlquellen im Code: `koenigin.koenigin`, `mengeneinheit.mengeneinheit`, `stand.kuerzel`, `zuechter.kuerzel`, `paarung.art` (ohne Füll-Leerzeichen).
@@ -30,7 +113,7 @@ Frühere Berichte unverändert archiviert in `ENTWICKLUNGSVERLAUF.md`.
 
 ## Prüfstand und Beleglage
 
-Frühere vollständige Prüfung vor den Altdatenkorrekturen: 12. Dezember 2026, alle Testgruppen einzeln und gemeinsam ausgeführt (`unittest discover -s tests`, 80 Tests, alle bestanden), Datenbanken damals erreichbar. Die folgende Tabelle beschreibt diesen früheren Stand; die neueste Prüfung steht im Abschnitt „Altdatenkorrekturen“.
+Frühere vollständige Prüfung vor den Altdatenkorrekturen: 12. Dezember 2026, alle Testgruppen einzeln und gemeinsam ausgeführt (`unittest discover -s tests`, 80 Tests, alle bestanden), Datenbanken damals erreichbar. Die folgende Tabelle beschreibt diesen früheren Stand; die neueste Prüfung steht am Anfang der Datei.
 
 | Bereich | Testdatei | Tests | Ergebnis der letzten Prüfung |
 |---|---|---|---|
@@ -363,6 +446,6 @@ Punkt 9 aus `toto.md`, Variante D: Die Behandlungsmaske bleibt in ihrer bisherig
 - In der Nur-Lese-Ansicht 19.646 Messungen für neun Volksnamen angezeigt. Die Tabelle formatiert Zellen erst auf Anfrage.
 - Alle 114 Tests bestanden, 0 übersprungen. 96 lokale Tests, 6 PostgreSQL-Lesetests und 12 Schreibtests ausschließlich in `biene_app_test`. Der neue Schreibtest prüft auch den Erhalt der Mikrosekunden nach einer Gewichtskorrektur.
 
-## Nächster Schritt
+## Frühere Hinweise zur fachlichen Abnahme
 
 Bedienung der vorhandenen Version mit dem Nutzer abnehmen und die verbleibenden fachlichen Fragen klären. PostgreSQL-Anbindung und Auswahlquellen nicht erneut als offene Implementierungsaufgaben behandeln. Modul „Zucht & Königinnen“ mit dem Nutzer abnehmen. Weitere Module erst nach eigenem Auftrag umsetzen. Vor Aussagen über aktuelle Datenbankfunktion oder Sicherungen die betreffenden Prüfungen gezielt erneut durchführen und deren Umfang dokumentieren.

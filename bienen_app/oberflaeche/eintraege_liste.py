@@ -10,18 +10,19 @@ from PySide6.QtCore import Qt
 from PySide6.QtWidgets import (QDialog, QDialogButtonBox, QLabel, QListWidget,
                                QListWidgetItem, QVBoxLayout, QWidget)
 
-from ..datenzugriff import BeispielDatenquelle
+from ..datenzugriff import Datenquelle
+from .laden import Laden, dialog_laden
 from ..modelle import ART_ANZEIGE, Volk
-from ..regeln import eintraege_der_belegung
 from .eingabefelder import datum_text
 from .eintrag_maske import EintragMaske
 
 
 class EintraegeListe(QDialog):
-    def __init__(self, daten: BeispielDatenquelle, volk: Volk,
+    def __init__(self, daten: Datenquelle, volk: Volk,
                  parent: QWidget | None = None) -> None:
         super().__init__(parent)
         self.daten = daten
+        self.laden = Laden(self, daten.hintergrund)
         self.volk = volk
         self.geaendert = False
         self._maske_offen = False
@@ -43,11 +44,11 @@ class EintraegeListe(QDialog):
         self._fuellen()
 
     def _fuellen(self) -> None:
+        daten, volk = self.daten, self.volk
+        self.laden.starten(lambda: daten.eintraege(volk), self._anzeigen)
+
+    def _anzeigen(self, eintraege: list) -> None:
         self.liste.clear()
-        # Nur Einträge der aktuellen Belegung – frühere Völker gleichen Namens
-        # gehören nicht dazu.
-        eintraege = eintraege_der_belegung(
-            self.daten.eintraege_zum_namen(self.volk.volk), self.volk)
         for eintrag in eintraege:
             text = f"{datum_text(eintrag.wert('datum'))}    {ART_ANZEIGE[eintrag.art]}"
             item = QListWidgetItem(text)
@@ -57,6 +58,7 @@ class EintraegeListe(QDialog):
         if not eintraege:
             self.liste.addItem("Noch keine Einträge für dieses Volk.")
 
+    @dialog_laden
     def _oeffnen(self, item: QListWidgetItem) -> None:
         schluessel = item.data(Qt.UserRole)
         # Klick und Aktivieren (Enter/Doppelklick) sollen die Maske nur einmal öffnen.
