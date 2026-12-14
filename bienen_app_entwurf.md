@@ -552,3 +552,11 @@ Die Modulkonstruktoren erstellen nur Widgets. Listenabfragen laufen in Qt-Worker
 - `Sitzung` verwendet `default_transaction_read_only=on`. Geänderte Zeilen ersetzen ihre Originale nach Tabelle und ID. Neue Zeilen erhalten negative lokale IDs ohne `nextval`. Bei Gewichten erweitert sich das Abfragefenster um höchstens die Zahl der lokalen Änderungen. `BeispielDatenquelle` arbeitet ohne Verbindung.
 
 Siehe [Datenzugriff.md](Datenzugriff.md) und [todo.md](todo.md).
+
+## 18. Alle Ansichten automatisch aufnehmen
+
+Mit `--screenshot-alle ZIELORDNER` nimmt die App ohne Benutzereingaben das Startfenster, alle Module und Unterreiter sowie das geöffnete Menü und die Eingabedialoge nacheinander auf. Jede Ansicht erhält eine eigene, eindeutig benannte PNG-Datei. Die App zeichnet das Menü über das Hauptfenster und nimmt Dialoge als eigene Fenster auf. Für die Bearbeitung verwendet sie vorhandene Datensätze der jeweiligen Ansicht.
+
+Vor jeder Aufnahme wartet die App, bis die Daten der aktuellen Ansicht geladen sind und Qt die Ansicht gezeichnet hat. Dialoge schließt sie ohne Speichern. Nach der letzten Aufnahme beendet sie sich. Der bestehende Schalter `--screenshot DATEI.png` bleibt unverändert.
+
+Zur Abnahme mit `--beispieldaten` prüfen, ob alle erwarteten PNG-Dateien vorliegen, die richtigen Ansichten zeigen und die App selbstständig endet. Siehe [Abschnitt 5 der Aufgabenliste](todo.md#5-alle-ansichten-automatisch-aufnehmen).

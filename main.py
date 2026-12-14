@@ -11,6 +11,7 @@ from __future__ import annotations
 
 import argparse
 import logging
+import os
 import sys
 from pathlib import Path
 
@@ -123,8 +124,11 @@ def bildschirmfoto_aufnehmen(fenster: Hauptfenster, ziel: str, app: QApplication
 
 def main() -> int:
     parser = argparse.ArgumentParser(description="Bienen-App")
-    parser.add_argument("--screenshot", metavar="DATEI.png",
-                        help="Fenster zeichnen, als PNG speichern und beenden")
+    fotos = parser.add_mutually_exclusive_group()
+    fotos.add_argument("--screenshot", metavar="DATEI.png",
+                       help="Fenster zeichnen, als PNG speichern und beenden")
+    fotos.add_argument("--screenshot-alle", type=Path, metavar="ZIELORDNER",
+                       help="Alle Ansichten nacheinander als PNG speichern und beenden")
     parser.add_argument("--beispieldaten", action="store_true",
                         help="erfundene Beispieldaten statt der Datenbank verwenden")
     parser.add_argument("--nur-lesen", action="store_true",
@@ -132,12 +136,16 @@ def main() -> int:
     argumente = parser.parse_args()
 
     protokoll_einrichten()
+    if argumente.screenshot_alle:
+        # Auch auf macOS das Menü im Qt-Fenster statt in der Systemleiste zeichnen.
+        os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
+        QApplication.setAttribute(Qt.AA_DontUseNativeMenuBar)
     app = QApplication(sys.argv[:1])
     app.setApplicationName("Bienen-App")
     # Weiterzeichnen, auch wenn das Fenster nicht im Vordergrund ist.
     app.setQuitOnLastWindowClosed(True)
 
-    if argumente.screenshot:
+    if argumente.screenshot or argumente.screenshot_alle:
         # Unbeaufsichtigte Bildschirmfotos dürfen nicht auf einen Klick warten.
         try:
             daten = datenquelle_oeffnen(argumente.beispieldaten, argumente.nur_lesen)
@@ -150,7 +158,10 @@ def main() -> int:
             return 0
     app.aboutToQuit.connect(daten.schliessen)
     fenster = Hauptfenster(daten)
-    if argumente.screenshot:
+    if argumente.screenshot_alle:
+        from bienen_app.oberflaeche.bildschirmfotos import alle_aufnehmen
+        alle_aufnehmen(app, fenster, daten, argumente.screenshot_alle)
+    elif argumente.screenshot:
         Path(argumente.screenshot).parent.mkdir(parents=True, exist_ok=True)
         bildschirmfoto_aufnehmen(fenster, argumente.screenshot, app)
     else:

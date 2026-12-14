@@ -3,7 +3,15 @@
 Anforderungen: `bienen_app_entwurf.md`. Bedienung: `README.md`.
 Frühere Berichte unverändert archiviert in `ENTWICKLUNGSVERLAUF.md`.
 
-## Abschluss der Aufgabenliste · 13. Dezember 2026
+## Abschluss der erweiterten Aufgabenliste · 13. Dezember 2026
+
+Alle 16 Punkte einschließlich [Abschnitt 5](todo.md#5-alle-ansichten-automatisch-aufnehmen) sind geprüft. `--screenshot-alle` wartet auf die Übernahme der Daten im GUI-Thread, zeichnet die Ansicht und schließt Dialoge ohne Speichern. Aufruf und Verhalten sind in `README.md` dokumentiert.
+
+- Beispieldaten: 33 erwartete PNG-Dateien in einem temporären Ordner, Dateinamen und Lesbarkeit automatisch geprüft. Bildübersicht und geöffnetes Modulmenü visuell kontrolliert. Selbstständiges Ende mit Code 0.
+- `biene_app_test` mit `--nur-lesen`: 32 PNGs, Ende mit Code 0. Nur `fuetterung_bearbeiten.png` entfiel; eine Kontrollabfrage bestätigte null Fütterungen für aktive Belegungen.
+- `.venv/bin/python -m unittest discover -s tests -v`: 131 bestanden (107 lokal einschließlich beider Screenshot-Schalter, 24 PostgreSQL), keine übersprungen. `git diff --check` erfolgreich. Keine offenen Aufgaben.
+
+## Abschluss der Aufgaben zum Datenzugriff · 13. Dezember 2026
 
 Alle 15 Punkte in `todo.md` umgesetzt und geprüft. Aus dem Projektstamm:
 `.venv/bin/python -m unittest discover -s tests -v` – 130 bestanden in

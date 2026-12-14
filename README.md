@@ -103,15 +103,40 @@ python3.11 -m venv .venv            # einmalig, nur im Projektordner
 
 Tests: `.venv/bin/python -m unittest discover -s tests -v`
 
+### Bildschirmfotos für die agentische Entwicklung
+
+Die Schalter `--screenshot` und `--screenshot-alle` wurden speziell für die
+agentische Entwicklung eingeführt. Damit können KI-Agenten nach Änderungen
+die Oberfläche selbstständig aufnehmen und die Darstellung visuell prüfen.
+
 Bildschirmfoto ohne Bedienung: `.venv/bin/python main.py --screenshot bild.png`
 Bei einem Ladefehler endet dieser Aufruf mit Fehlercode 1. Für ein Bild mit
 erfundenen Daten zusätzlich `--beispieldaten` angeben.
+
+**Alle Ansichten automatisch aufnehmen**
+
+```sh
+.venv/bin/python main.py --screenshot-alle ./screenshots/ --beispieldaten
+```
+
+Mit Beispieldaten entstehen 33 PNG-Dateien: Startfenster, geöffnetes Menü
+**Module**, Übersichten und Unterreiter, Eintragsliste sowie Masken für
+Neuanlage und Bearbeitung. Die Behandlung wird auch mit aufgeklappten
+Arzneimittelangaben aufgenommen. Die App legt den Zielordner an, ersetzt
+gleichnamige Bilder, schließt die Dialoge ohne Speichern und beendet sich.
+
+Für die konfigurierte Datenbank: `.venv/bin/python main.py --screenshot-alle ./screenshots/`.
+Die Bilder enthalten dann echte Daten. Bearbeitungsmasken erscheinen nur,
+wenn ein passender Datensatz in der Ansicht verfügbar ist. Verwende für
+getrennte Durchläufe jeweils einen leeren Ordner. Bei einem Lade- oder
+Dateifehler endet der Durchlauf mit Fehlercode 1.
 
 ## Was liegt wo?
 
 | Datei | Inhalt – hier ändern, wenn … |
 |---|---|
 | `main.py` | Start, Protokoll (`bienen_app.log`), Bildschirmfoto-Option |
+| `bienen_app/oberflaeche/bildschirmfotos.py` | Reihenfolge, Dialoge und Dateinamen für `--screenshot-alle` |
 | `bienen_app/modelle.py` | Feldlisten der Tabellen (`GEMEINSAME_FELDER`, `ZUSATZFELDER`, `VOLK_FELDER`, `KOENIGIN_FELDER`, `ZUCHTSERIE_FELDER`, `ERNTE_FELDER`, `SCHLEUDERUNG_FELDER`, `ABFUELLUNG_FELDER`) |
 | `bienen_app/regeln.py` | Fachliche Regeln: aktive Völker, Zuordnung zur Belegung, letzte Bewertung, Zuchttermine (Kopie des Datenbank-Triggers) |
 | `bienen_app/biene_lesen.py` | Verbindungsangaben und lesender Referenzabruf für Tests |
@@ -187,7 +212,7 @@ Bedarfsgesteuertes Laden · [Architektur](Datenzugriff.md) · [Aufgabennachweis]
 - `FORTSCHRITT.md`: aktueller Stand, offene Punkte und Prüfbelege.
 - `ENTWICKLUNGSVERLAUF.md`: archivierte frühere Berichte, keine aktuellen Arbeitsanweisungen.
 
-Am 13. Dezember 2026 bestanden alle 130 Tests (106 lokale und 24 PostgreSQL-Tests). Nur eine ausbleibende Serverantwort führt zum Überspringen der Testgruppen. Bei erreichbarem Server zählen Anmelde- und SQL-Fehler als Testfehler. Einzelheiten stehen in `FORTSCHRITT.md`.
+Am 13. Dezember 2026 bestanden alle 131 Tests (107 lokale und 24 PostgreSQL-Tests). Nur eine ausbleibende Serverantwort führt zum Überspringen der Testgruppen. Bei erreichbarem Server zählen Anmelde- und SQL-Fehler als Testfehler. Einzelheiten stehen in `FORTSCHRITT.md`.
 
 **Bewertungen:** Auch wenn du nur eine Notiz änderst, musst du ungültige
 Altwerte für Sanftmut oder Volksstärke vor dem Speichern auf einen Wert
